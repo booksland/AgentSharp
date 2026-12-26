@@ -69,17 +69,17 @@ public static class TranscriptSummarizer
     internal static string ConversationText(ConversationHistory history)
     {
         var kinds = new List<PromptKind>();
-        var pairs = ConversationTranscript.BuildQaPairs(history, new TranscriptOptions { IncludeThinking = false }, kinds: kinds);
+        var numbers = new List<int?>();
+        var pairs = ConversationTranscript.BuildQaPairs(history, new TranscriptOptions { IncludeThinking = false }, kinds: kinds, numbers: numbers);
         var firstNumber = history.PromptOffset + 1;
 
         var sb = new StringBuilder();
-        var number = firstNumber - 1;
         for (var i = 0; i < pairs.Count; i++)
         {
-            if (kinds[i] is PromptKind.Std or PromptKind.Ini or PromptKind.Chk or PromptKind.Sys) number++;
             // A handoff or return, so the model can say which persona was answering.
             if (kinds[i] == PromptKind.Hnd) sb.Append($"[{pairs[i].Question}]\n\n");
             if (kinds[i] is not (PromptKind.Std or PromptKind.Ini)) continue;
+            var number = TranscriptWriter.PromptNumber(kinds, i, firstNumber, numbers);
             var answer = string.Join("\n\n", pairs[i].Segments.Where(s => !s.IsThought && !s.IsTool).Select(s => s.Text));
             sb.Append($"Q{number}: {pairs[i].Question}\n\nA{number}: {(answer.Length > 0 ? answer : "(no response)")}\n\n");
         }

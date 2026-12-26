@@ -92,6 +92,14 @@ public record ChatMessage
     [JsonIgnore]
     public PromptKind Kind { get; init; }
 
+    /// <summary>
+    /// A prompt's number as the console showed it ("12 Andy Pando&gt;"), stamped by ConversationHistory when the prompt is added and
+    /// never changed, so a transcript shows the same number even when the history holds the prompts in another order (a /call). Null on
+    /// anything that is not a prompt, and in a session saved before numbers were recorded. Local bookkeeping only -- never sent to a provider.
+    /// </summary>
+    [JsonIgnore]
+    public int? Number { get; init; }
+
     /// <summary>An assistant-role record that /compact ran, so /save and transcripts show where history was dropped.</summary>
     public static ChatMessage AssistantCompaction(string text) => AssistantText(text) with { Kind = PromptKind.Cmp };
 

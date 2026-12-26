@@ -62,12 +62,13 @@ public static class ConversationTranscript
 
         var askedAt = new List<DateTimeOffset?>();
         var kinds = new List<PromptKind>();
-        var qaPairs = BuildQaPairs(history, options, askedAt, kinds, persona);
+        var numbers = new List<int?>();
+        var qaPairs = BuildQaPairs(history, options, askedAt, kinds, persona, numbers);
         var firstNumber = history.PromptOffset + 1;
         var start = 0;
         if (options?.StartAt is { } startAt)
         {
-            start = TranscriptWriter.IndexOfLabel(kinds, startAt, firstNumber);
+            start = TranscriptWriter.IndexOfLabel(kinds, startAt, firstNumber, numbers);
             if (start < 0)
                 throw new ArgumentException($"There is no {startAt} in this conversation, whose prompts are numbered from {firstNumber} to {history.PromptOffset + history.QuestionCount}."
                     + (int.Parse(startAt.AsSpan(1)) < firstNumber && !options.Chain ? " Add --chain to include the turns /compact dropped." : ""));
@@ -90,7 +91,7 @@ public static class ConversationTranscript
         // Who called whom and who referred to whom, as a picture, when /call or the call tool was used (the .docx carries it; the Markdown links a .png beside it).
         var graph = ReferralGraph.Build(history)?.Render();
         if (isDocx)
-            File.WriteAllBytes(path, TranscriptWriter.BuildDocx(name, systemPromptIntro, generatedAt, qaPairs, sessionStats, askedAt, kinds, firstNumber, recalledMemory, start, summary, graph));
+            File.WriteAllBytes(path, TranscriptWriter.BuildDocx(name, systemPromptIntro, generatedAt, qaPairs, sessionStats, askedAt, kinds, firstNumber, recalledMemory, start, summary, graph, numbers));
         else
         {
             string? graphFile = null;
@@ -99,7 +100,7 @@ public static class ConversationTranscript
                 graphFile = Path.GetFileNameWithoutExtension(path) + "-referral-graph.png";
                 File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(path)!, graphFile), graph.Png);
             }
-            File.WriteAllText(path, TranscriptWriter.BuildMarkdown(name, systemPromptIntro, generatedAt, qaPairs, sessionStats, askedAt, kinds, firstNumber, recalledMemory, start, summary, graph, graphFile));
+            File.WriteAllText(path, TranscriptWriter.BuildMarkdown(name, systemPromptIntro, generatedAt, qaPairs, sessionStats, askedAt, kinds, firstNumber, recalledMemory, start, summary, graph, graphFile, numbers));
         }
         return path;
     }
@@ -258,7 +259,9 @@ public static class ConversationTranscript
     /// <param name="currentPersona">The persona in charge now ("ray"). When given, each typed prompt is
     /// shown as "ray> ..." with the persona it was typed to, found by replaying the handoff and return
     /// records. Prompts the application generated (/save, /load, retries) get no prefix.</param>
-    internal static List<(string Question, List<AnswerSegment> Segments)> BuildQaPairs(ConversationHistory history, TranscriptOptions? options = null, List<DateTimeOffset?>? askedAt = null, List<PromptKind>? kinds = null, string? currentPersona = null)
+    /// <param name="numbers">When given, receives one entry per returned pair: the prompt's <see cref="ChatMessage.Number"/>
+    /// (null for a record, and for a session saved before numbers were recorded).</param>
+    internal static List<(string Question, List<AnswerSegment> Segments)> BuildQaPairs(ConversationHistory history, TranscriptOptions? options = null, List<DateTimeOffset?>? askedAt = null, List<PromptKind>? kinds = null, string? currentPersona = null, List<int?>? numbers = null)
     {
         // The persona at the start: whoever the first handoff record says it came from, else the one in charge now.
         var persona = currentPersona;
@@ -275,6 +278,7 @@ public static class ConversationTranscript
 
         DateTimeOffset? currentAskedAt = null;
         var currentKind = PromptKind.Std;
+        int? currentNumber = null;
         options ??= new TranscriptOptions();
         var qaPairs = new List<(string Question, List<AnswerSegment> Segments)>();
         string? currentQuestion = null;
@@ -306,10 +310,12 @@ public static class ConversationTranscript
                     qaPairs.Add((currentQuestion, segments));
                     askedAt?.Add(currentAskedAt);
                     kinds?.Add(currentKind);
+                    numbers?.Add(currentNumber);
                 }
 
                 currentAskedAt = message.Timestamp;
                 currentKind = message.Kind;
+                currentNumber = message.Number;
                 currentQuestion = text;   // exactly as entered or passed on: no tidying of the case, spacing or wording
                 if (persona is not null && message.Kind is PromptKind.Std or PromptKind.Ini or PromptKind.Chk)
                     currentQuestion = $"{persona}> {currentQuestion}";
@@ -323,6 +329,7 @@ public static class ConversationTranscript
                     qaPairs.Add((currentQuestion, segments));
                     askedAt?.Add(currentAskedAt);
                     kinds?.Add(currentKind);
+                    numbers?.Add(currentNumber);
                 }
                 var recordText = string.Join("\n\n", message.Content.OfType<TextBlock>().Select(b => b.Text));
                 if (message.Kind == PromptKind.Hnd && persona is not null && ParseHandoffRecord(recordText) is { To: { } switchedTo })
@@ -331,6 +338,7 @@ public static class ConversationTranscript
                 qaPairs.Add((message.Kind == PromptKind.Sts ? Preformatted(recordText) : CapitalizeFirstLetter(recordText), new List<AnswerSegment>()));
                 askedAt?.Add(message.Timestamp);
                 kinds?.Add(message.Kind);
+                numbers?.Add(null);
                 currentQuestion = null;
                 segments = new List<AnswerSegment>();
             }
@@ -369,6 +377,7 @@ public static class ConversationTranscript
             qaPairs.Add((currentQuestion, segments));
             askedAt?.Add(currentAskedAt);
             kinds?.Add(currentKind);
+            numbers?.Add(currentNumber);
         }
 
         return qaPairs;

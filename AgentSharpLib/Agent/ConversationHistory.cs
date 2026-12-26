@@ -145,9 +145,12 @@ public class ConversationHistory
     public void AddToolResults(IEnumerable<ToolResultBlock> results)
         => Add(ChatMessage.ToolResults(results));
 
-    /// <summary>Appends a new message, stamping it with the current time unless it already has one.</summary>
+    /// <summary>Appends a new message, stamping it with the current time unless it already has one, and a prompt with its number.</summary>
     private void Add(ChatMessage message)
-        => _messages.Add(message.Timestamp is null ? message with { Timestamp = DateTimeOffset.Now } : message);
+    {
+        if (IsPrompt(message)) message = message with { Number = QuestionCount + 1 };   // the number the console shows for it
+        _messages.Add(message.Timestamp is null ? message with { Timestamp = DateTimeOffset.Now } : message);
+    }
 
     /// <summary>
     /// Appends a message read back from a saved session exactly as it was, keeping its

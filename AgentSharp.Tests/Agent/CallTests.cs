@@ -764,6 +764,34 @@ public class CallTests
     }
 
     [Fact]
+    public async Task Delegate_TheTranscriptNumbersEachPromptAsTheConsoleDid_AlsoAfterSaveAndLoad()
+    {
+        var llm = new ByPersonaLlm(Referrers("ray", "Donald"));
+        var session = await Isolated(llm).WithSuperPrompt("andy").BuildAsync();
+
+        await session.CallAsync(["donald", "connie"], "What is 2+2?", commandText: "/call donald connie What is 2+2?",
+            referral: new CallReferral(ReferralMode.Delegate, 16, 2));
+
+        // The console numbers the command 1, Donald 2, Connie 3 and Ray, delegated to later, 4; the history holds Ray inside Donald's.
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var manager = new AgentSharpLib.Memory.SessionManager(dir);
+            var loaded = await manager.LoadAsync(await manager.SaveAsync(session.History, "numbers"));
+
+            foreach (var history in new[] { session.History, loaded! })
+            {
+                var path = AgentSharpLib.Transcripts.ConversationTranscript.Write(history, "prompt", dir, "t");
+                var headings = File.ReadAllLines(path).Select(l => l.TrimStart('>', ' '))
+                    .Where(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^## [QI]\d+$")).ToList();
+                Assert.Equal(["## Q1", "## I2", "## I4", "## I3"], headings);
+                Assert.Equal(4, history.QuestionCount);   // so the next prompt typed is 5
+            }
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public async Task Delegate_Handback_TheNamedOnesAnswerIsTheAnswer()
     {
         var llm = new ByPersonaLlm(Referrers("ray", "Donald"));

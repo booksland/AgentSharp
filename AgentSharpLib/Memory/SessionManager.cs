@@ -359,7 +359,7 @@ public class SessionManager
             else if (chatMsg.Content.Any(b => b is ToolResultBlock))
                 history.AddRestored(ChatMessage.ToolResults(chatMsg.Content.OfType<ToolResultBlock>()) with { Timestamp = chatMsg.Timestamp });
             else
-                history.AddRestored(ChatMessage.UserText(chatMsg.GetText(), chatMsg.Kind) with { Timestamp = chatMsg.Timestamp });
+                history.AddRestored(ChatMessage.UserText(chatMsg.GetText(), chatMsg.Kind) with { Timestamp = chatMsg.Timestamp, Number = chatMsg.Number });
         }
 
         history.RestoreOffsets(promptOffset, turnOffset);
@@ -725,6 +725,7 @@ public class SessionManager
     {
         Role = msg.Role,
         Timestamp = msg.Timestamp,
+        Number = msg.Number,
         Kind = IsUserText(msg) || msg.Kind is PromptKind.Err || msg.Kind.IsLocalRecord() ? msg.Kind.ToCode() : null,
         Content = msg.Content.Select(SerializeContentBlock).ToList()
     };
@@ -775,7 +776,7 @@ public class SessionManager
             }
         }
 
-        return new ChatMessage { Role = msg.Role, Content = blocks, Timestamp = msg.Timestamp, Kind = PromptKinds.Parse(msg.Kind) };
+        return new ChatMessage { Role = msg.Role, Content = blocks, Timestamp = msg.Timestamp, Kind = PromptKinds.Parse(msg.Kind), Number = msg.Number };
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -826,6 +827,8 @@ public record SerializedMessage
     public DateTimeOffset? Timestamp { get; init; }
     /// <summary>"std" (typed by the user), "sys" (loop nudge) or "chk" (/save and /load checkpoint) on user text messages; absent otherwise and in older sessions (read as std).</summary>
     public string? Kind { get; init; }
+    /// <summary>See <see cref="ChatMessage.Number"/>; absent on anything that is not a prompt and in older sessions.</summary>
+    public int? Number { get; init; }
     public required List<JsonElement> Content { get; init; }
 }
 

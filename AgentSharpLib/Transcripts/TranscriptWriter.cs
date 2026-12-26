@@ -53,7 +53,8 @@ internal static class TranscriptWriter
         int start = 0,
         TranscriptSummary? summary = null,
         ReferralGraphImage? graph = null,
-        string? graphFileName = null)
+        string? graphFileName = null,
+        IReadOnlyList<int?>? numbers = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"# {title}");
@@ -99,7 +100,7 @@ internal static class TranscriptWriter
             sb.AppendLine($"_Abstract, summary and key points composed by {summary.Source} from the session loaded when this was composed._");
             sb.AppendLine();
         }
-        if (KeyQuestions(qaPairs, kinds, firstNumber, start) is { Length: > 0 } keyQuestions)
+        if (KeyQuestions(qaPairs, kinds, firstNumber, start, numbers) is { Length: > 0 } keyQuestions)
         {
             sb.AppendLine("## Question List");
             sb.AppendLine();
@@ -136,7 +137,7 @@ internal static class TranscriptWriter
         {
             var (question, segments) = qaPairs[i];
             var entry = new StringBuilder();
-            entry.AppendLine($"## {PromptLabel(kinds, i, firstNumber)}");
+            entry.AppendLine($"## {PromptLabel(kinds, i, firstNumber, numbers)}");
             entry.AppendLine();
             if (FormatAskedAt(askedAt, i) is { } asked)
             {
@@ -147,7 +148,7 @@ internal static class TranscriptWriter
             entry.AppendLine();
             if (!IsError(kinds, i) && !IsUnansweredCommand(question, segments))
             {
-                entry.AppendLine($"## A{PromptNumber(kinds, i, firstNumber)}");
+                entry.AppendLine($"## A{PromptNumber(kinds, i, firstNumber, numbers)}");
                 entry.AppendLine();
                 entry.AppendLine(segments.Count > 0
                     ? string.Join("\n\n", segments.Select(FormatSegmentMarkdown))
@@ -173,7 +174,7 @@ internal static class TranscriptWriter
     /// an ellipsis to say there is more under its own heading.
     /// </summary>
     private static string KeyQuestions(
-        IReadOnlyList<(string Question, List<AnswerSegment> Segments)> qaPairs, IReadOnlyList<PromptKind>? kinds, int firstNumber, int start)
+        IReadOnlyList<(string Question, List<AnswerSegment> Segments)> qaPairs, IReadOnlyList<PromptKind>? kinds, int firstNumber, int start, IReadOnlyList<int?>? numbers)
     {
         var lines = new List<string>();
         for (var i = start; i < qaPairs.Count; i++)
@@ -187,7 +188,7 @@ internal static class TranscriptWriter
 
             var paragraphs = Regex.Split(text, @"\n\s*\n");
             var first = Regex.Replace(paragraphs[0], @"\s*\n\s*", " ");
-            lines.Add($"- **{PromptLabel(kinds, i, firstNumber)}** {first}{(paragraphs.Length > 1 ? " \u2026" : "")}");
+            lines.Add($"- **{PromptLabel(kinds, i, firstNumber, numbers)}** {first}{(paragraphs.Length > 1 ? " \u2026" : "")}");
         }
         return string.Join("\n", lines);
     }
@@ -195,21 +196,21 @@ internal static class TranscriptWriter
     /// <summary>The index of the entry a transcript that begins at <paramref name="label"/> starts with, or -1 if there is
     /// none. A prompt label (Q, S, C, I) matches by number alone, since those share one sequence; E, M, H and T name
     /// a record, which has to match exactly.</summary>
-    internal static int IndexOfLabel(IReadOnlyList<PromptKind> kinds, string label, int firstNumber)
+    internal static int IndexOfLabel(IReadOnlyList<PromptKind> kinds, string label, int firstNumber, IReadOnlyList<int?>? numbers = null)
     {
         var number = int.Parse(label.AsSpan(1));
         var isRecord = "EMHT".Contains(label[0]);
         for (var i = 0; i < kinds.Count; i++)
         {
-            if (isRecord ? PromptLabel(kinds, i, firstNumber) == label : !IsError(kinds, i) && PromptNumber(kinds, i, firstNumber) == number)
+            if (isRecord ? PromptLabel(kinds, i, firstNumber, numbers) == label : !IsError(kinds, i) && PromptNumber(kinds, i, firstNumber, numbers) == number)
                 return i;
         }
         return -1;
     }
 
     /// <summary>"Q21" for a prompt the user typed, "S21" for a loop-generated one, "C21" for a /save or /load checkpoint, "I21" for a prompt the model queued with the handoff tool.</summary>
-    private static string PromptLabel(IReadOnlyList<PromptKind>? kinds, int index, int firstNumber) =>
-        (kinds is not null && index < kinds.Count ? kinds[index].ToLabel() : 'Q') + PromptNumber(kinds, index, firstNumber).ToString();
+    private static string PromptLabel(IReadOnlyList<PromptKind>? kinds, int index, int firstNumber, IReadOnlyList<int?>? numbers) =>
+        (kinds is not null && index < kinds.Count ? kinds[index].ToLabel() : 'Q') + PromptNumber(kinds, index, firstNumber, numbers).ToString();
 
     private static bool IsStatus(IReadOnlyList<PromptKind>? kinds, int index) =>
         kinds is not null && index < kinds.Count && kinds[index] == PromptKind.Sts;
@@ -224,13 +225,16 @@ internal static class TranscriptWriter
     private static bool IsError(IReadOnlyList<PromptKind>? kinds, int index) =>
         kinds is not null && index < kinds.Count && (kinds[index] == PromptKind.Err || kinds[index].IsLocalRecord());
 
-    /// <summary>The prompt number of an entry. An error, compaction, handoff or status entry (E21, M21, H21, T21) shares the number of the prompt whose turn it ended.</summary>
-    private static int PromptNumber(IReadOnlyList<PromptKind>? kinds, int index, int firstNumber)
+    /// <summary>The prompt number of an entry: the one the console showed (see <see cref="Llm.ChatMessage.Number"/>), which in a /call need not
+    /// rise down the page; without one (a session saved before numbers were recorded), one more than the prompt before it. An error,
+    /// compaction, handoff or status entry (E21, M21, H21, T21) shares the number of the prompt before it.</summary>
+    internal static int PromptNumber(IReadOnlyList<PromptKind>? kinds, int index, int firstNumber, IReadOnlyList<int?>? numbers = null)
     {
-        var number = 0;
+        int? number = null;
         for (var i = 0; i <= index; i++)
-            if (!IsError(kinds, i)) number++;
-        return firstNumber - 1 + Math.Max(number, 1);
+            if (!IsError(kinds, i))
+                number = (numbers is not null && i < numbers.Count ? numbers[i] : null) ?? (number ?? firstNumber - 1) + 1;
+        return number ?? firstNumber;
     }
 
     /// <summary>The local-time stamp shown under a question's heading, or null if it has none.</summary>
@@ -259,7 +263,8 @@ internal static class TranscriptWriter
         string? recalledMemory = null,
         int start = 0,
         TranscriptSummary? summary = null,
-        ReferralGraphImage? graph = null)
+        ReferralGraphImage? graph = null,
+        IReadOnlyList<int?>? numbers = null)
     {
         var body = new StringBuilder();
         var hyperlinks = new List<(string Id, string Target)>();
@@ -286,7 +291,7 @@ internal static class TranscriptWriter
             AppendMarkdown(body, string.Join("\n", summary.KeyPoints.Select(p => $"- {p}")), hyperlinks, quoteDepth: 0);
             body.Append(SimpleParagraph($"Abstract, summary and key points composed by {summary.Source} from the session loaded when this was composed.", default(RunState) with { Italic = true }));
         }
-        if (KeyQuestions(qaPairs, kinds, firstNumber, start) is { Length: > 0 } keyQuestions)
+        if (KeyQuestions(qaPairs, kinds, firstNumber, start, numbers) is { Length: > 0 } keyQuestions)
         {
             body.Append(HeadingParagraph("Question List", sizeHalfPoints: 28));
             AppendMarkdown(body, keyQuestions, hyperlinks, quoteDepth: 0);
@@ -321,12 +326,12 @@ internal static class TranscriptWriter
         void AppendEntry(StringBuilder entry, int i)
         {
             var (question, segments) = qaPairs[i];
-            entry.Append(HeadingParagraph(PromptLabel(kinds, i, firstNumber), sizeHalfPoints: 28));
+            entry.Append(HeadingParagraph(PromptLabel(kinds, i, firstNumber, numbers), sizeHalfPoints: 28));
             if (FormatAskedAt(askedAt, i) is { } asked)
                 entry.Append(SimpleParagraph(asked, default(RunState) with { Italic = true }));
             AppendMarkdown(entry, question, hyperlinks, quoteDepth: 0, size: IsStatus(kinds, i) ? StatusTextSize : null);
             if (IsError(kinds, i) || IsUnansweredCommand(question, segments)) return;
-            entry.Append(HeadingParagraph($"A{PromptNumber(kinds, i, firstNumber)}", sizeHalfPoints: 28));
+            entry.Append(HeadingParagraph($"A{PromptNumber(kinds, i, firstNumber, numbers)}", sizeHalfPoints: 28));
 
             if (segments.Count == 0)
             {
