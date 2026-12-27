@@ -71,7 +71,7 @@ public static class ConversationTranscript
             start = TranscriptWriter.IndexOfLabel(kinds, startAt, firstNumber, numbers);
             if (start < 0)
                 throw new ArgumentException($"There is no {startAt} in this conversation, whose prompts are numbered from {firstNumber} to {history.PromptOffset + history.QuestionCount}."
-                    + (int.Parse(startAt.AsSpan(1)) < firstNumber && !options.Chain ? " Add --chain to include the turns /compact dropped." : ""));
+                    + (int.Parse(startAt.AsSpan(1)) < firstNumber && !options.Chain ? " Add --chain to include the turns /trim dropped." : ""));
         }
         var systemPromptIntro = GetFirstParagraph(systemPrompt);
         var recalledMemory = options?.IncludeMemory == true ? ExtractRecalledMemory(systemPrompt) : null;
@@ -323,7 +323,7 @@ public static class ConversationTranscript
             }
             else if (message.Role == MessageRole.Assistant && (message.Kind is PromptKind.Err || message.Kind.IsLocalRecord()))
             {
-                // An API error that ended the turn (E21), a /compact record (M21), a handoff or return (H21) or a /status listing (T21): its own entry, no answer part.
+                // An API error that ended the turn (E21), a /trim record (M21), a handoff or return (H21) or a /status listing (T21): its own entry, no answer part.
                 if (currentQuestion is not null)
                 {
                     qaPairs.Add((currentQuestion, segments));

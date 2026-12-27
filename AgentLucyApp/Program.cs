@@ -48,7 +48,7 @@ AgentTelemetry.Initialize();
 
 // Lucy's saved conversations live apart from the main CLI's (in "lucy" beneath the output root),
 // so /load and /sessions only ever show Lucy conversations. The automatic saves (before/after
-// /compact, before a handoff) go here too.
+// /trim, before a handoff) go here too.
 var sessions = new SessionManager(Path.Combine(options.OutputRoot ?? AgentOptions.DefaultOutputRoot, "lucy"));
 string? suggestedInput = null; // a command queued for the next prompt: Enter on an empty line runs it
 
@@ -276,24 +276,24 @@ while (running)
                 if (results.Count < found)
                     Console.WriteLine($"Showing {results.Count} of {found}.");
                 break;
-            case "/compact":
+            case "/trim":
                 if (!HistoryCompactor.TryParse(argument, out var compactPercent, out var compactDropOldest))
                 {
-                    Console.WriteLine("Usage: /compact -N (drop the oldest turns making up at least N% of the estimated tokens) or /compact +N | N (keep the most recent turns making up at least N%); N is 1-99.");
+                    Console.WriteLine("Usage: /trim -N (drop the oldest turns making up at least N% of the estimated tokens) or /trim +N | N (keep the most recent turns making up at least N%); N is 1-99.");
                     break;
                 }
                 // Saved before (with a transcript) and after (without), automatically: no checkpoint prompt, no model call.
-                var outcome = lucy.Compact(compactPercent, compactDropOldest, commandText: $"/compact {argument}".TrimEnd());   // recorded as the caller's prompt
+                var outcome = lucy.Compact(compactPercent, compactDropOldest, commandText: $"/trim {argument}".TrimEnd());   // recorded as the caller's prompt
                 if (outcome.Before is { } savedBefore)
                     Console.WriteLine(savedBefore.Describe());
-                if (outcome.Result is not { } compacted)
+                if (outcome.Result is not { } trimmed)
                 {
-                    Console.WriteLine("Compact cancelled: the session could not be saved first, so nothing was dropped.");
+                    Console.WriteLine("Trim cancelled: the session could not be saved first, so nothing was dropped.");
                     break;
                 }
-                Console.WriteLine(compacted.TurnsDropped == 0
-                    ? compacted.DescribeNothingDropped()
-                    : $"Compacted: dropped the {compacted.TurnsDropped} oldest turns, kept {compacted.TurnsKept}; {(compacted.Calibrated ? "calibrated" : "estimated")} tokens {compacted.TokensBefore:N0} -> {compacted.TokensAfter:N0}. The next request re-writes the prompt cache (~{compacted.TokensAfter:N0} tokens at the cache-write price), so compact less often rather than more. The dropped turns are in the session saved before the compact.");
+                Console.WriteLine(trimmed.TurnsDropped == 0
+                    ? trimmed.DescribeNothingDropped()
+                    : $"Trimmed: dropped the {trimmed.TurnsDropped} oldest turns, kept {trimmed.TurnsKept}; {(trimmed.Calibrated ? "calibrated" : "estimated")} tokens {trimmed.TokensBefore:N0} -> {trimmed.TokensAfter:N0}. The next request re-writes the prompt cache (~{trimmed.TokensAfter:N0} tokens at the cache-write price), so trim less often rather than more. The dropped turns are in the session saved before the trim.");
                 if (outcome.After is { } savedAfter)
                     Console.WriteLine(savedAfter.Describe());
                 break;
@@ -794,7 +794,7 @@ static void PrintHelp(string agentName)
                                             Groups: {PersonaGroups.Summary}
           /handoff <persona> [prompt]       Hand this conversation, with its history, to another persona, then submit the optional prompt to it
           /return [reason]                  Hand it back to the persona that handed it over (the stack is saved with /save)
-          /compact -N | +N | N              Drop the oldest turns making up at least N% of the estimated tokens (-N), or keep the most recent turns making up at least N% (+N or N)
+          /trim -N | +N | N              Drop the oldest turns making up at least N% of the estimated tokens (-N), or keep the most recent turns making up at least N% (+N or N)
           /save [id] [--tools] [--thinking|--no-thinking] [--chain] [--memory]
                                             Send a "Checkpoint (/save)" prompt, wait for the reply, then save (and a .docx transcript; the flags shape the transcript only)
           /load, /resume <id>               Continue a saved conversation (sends a "Resumed (/load)" prompt)
@@ -808,7 +808,7 @@ static void PrintHelp(string agentName)
           /transcribe [name] [Qn] [--tools] [--thinking|--no-thinking] [--chain] [--memory]
                                             Write a Q&A transcript (<name>.md, or <name>.docx);
                                             --tools adds tool calls and results, --thinking (default) keeps thoughts, --no-thinking omits,
-                                            --chain adds the turns /compact dropped, --memory includes memories,
+                                            --chain adds the turns /trim dropped, --memory includes memories,
                                             Qn (or Cn, Sn...) begins at that prompt
           /abort, /exit --abort              Quit at once without the save /exit does: no checkpoint, session or transcript
           /exit, /quit, /q                  Do a /save (checkpoint, session and .docx transcript), then quit; if the save fails it stays (retry, or Ctrl+C at the prompt to quit without saving)

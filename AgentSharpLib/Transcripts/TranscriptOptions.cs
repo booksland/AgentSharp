@@ -8,7 +8,7 @@ namespace AgentSharpLib.Transcripts;
 /// blockquoted thoughts. On by default.</param>
 /// <param name="IncludeToolCalls">Record every other tool call (name and input) and its
 /// result, in the order they happened. Off by default.</param>
-/// <param name="Chain">Put back the turns /compact dropped, from the sessions saved before each compact
+/// <param name="Chain">Put back the turns /trim dropped, from the sessions saved before each trim
 /// (see <see cref="HistoryChain"/>). Off by default.</param>
 /// <param name="IncludeMemory">Include memories: those recalled at the start of the conversation, and each
 /// one saved with the "remember" tool. Off by default.</param>

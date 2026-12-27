@@ -3,10 +3,10 @@ using AgentSharpLib.Agent;
 namespace AgentSharpLib;
 
 /// <summary>
-/// What <see cref="AgentSession.Compact"/> did. <see cref="Result"/> is null when the compact was not
+/// What <see cref="AgentSession.Compact"/> did. <see cref="Result"/> is null when the trim was not
 /// run because the save before it failed.
 /// </summary>
-/// <param name="Before">The save taken before compacting (with a transcript), or null if the session has no <see cref="AgentSession.Sessions"/>.</param>
+/// <param name="Before">The save taken before trimming (with a transcript), or null if the session has no <see cref="AgentSession.Sessions"/>.</param>
 /// <param name="After">The save taken after (without a transcript); null if nothing was dropped or there is no <see cref="AgentSession.Sessions"/>.</param>
 public sealed record CompactOutcome(CompactResult? Result, AutoSaveResult? Before, AutoSaveResult? After);
 

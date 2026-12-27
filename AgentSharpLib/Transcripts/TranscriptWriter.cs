@@ -216,11 +216,11 @@ internal static class TranscriptWriter
         kinds is not null && index < kinds.Count && kinds[index] == PromptKind.Sts;
 
     /// <summary>
-    /// A typed command the session recorded as the caller's prompt (/call, /handoff, /return, /compact): what answers it is the records and turns
+    /// A typed command the session recorded as the caller's prompt (/call, /handoff, /return, /trim; /compact in older sessions): what answers it is the records and turns
     /// after it, not a reply of its own, so it gets no answer heading and no "(no response)".
     /// </summary>
     private static bool IsUnansweredCommand(string question, IReadOnlyList<AnswerSegment> segments) =>
-        segments.Count == 0 && System.Text.RegularExpressions.Regex.IsMatch(question, @"^\S+> /(call|handoff|return|compact)\b");
+        segments.Count == 0 && System.Text.RegularExpressions.Regex.IsMatch(question, @"^\S+> /(call|handoff|return|trim|compact)\b");
 
     private static bool IsError(IReadOnlyList<PromptKind>? kinds, int index) =>
         kinds is not null && index < kinds.Count && (kinds[index] == PromptKind.Err || kinds[index].IsLocalRecord());

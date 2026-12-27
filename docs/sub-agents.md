@@ -27,7 +27,7 @@ calls (or that are delegated to) nest beneath the caller's or referrer's, and a 
 For the persona you are chatting with, writing to a file the project already has changes that file rather than making a copy.
 
 The session folder also holds the transcripts of the conversation and, in `history`, its saved history files. `/load`, `/find` and transcript
-chains read the history folders of all the session folders. A compacted conversation links to its predecessor by that file's full path.
+chains read the history folders of all the session folders. A trimmed conversation links to its predecessor by that file's full path.
 
 ## Who spawned it
 

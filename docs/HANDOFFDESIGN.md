@@ -107,7 +107,7 @@ Handoff: Andy Pando -> Ray Pando (needs the principles). PI stack: andy > ray (c
 Return: Ray Pando -> Andy Pando. PI stack: (empty)
 ```
 
-* **Never sent to a provider.** `AgentLoop.BuildRequest` filters it out, like the `/compact` record. `GetLastAssistantText` skips it.
+* **Never sent to a provider.** `AgentLoop.BuildRequest` filters it out, like the `/trim` record. `GetLastAssistantText` skips it.
 * **Saved** by `/save` and restored by `/load` with the rest of the history. It is not a prompt, so it does not use up a prompt number.
 * **Transcript:** its own entry, `H21`, with the number of the prompt whose turn it ended (the same rule as `E21` and `M21`) and no answer part. The transcript's header still shows the persona in charge when it was written.
 * **Console:** the same text, printed through `IAgentOutput.Handoff`, in magenta in the CLI. `/return` prints this line (it is the only output of a successful return); with nothing to return to it prints the notice and `(empty)`.
@@ -122,17 +122,17 @@ Saves are taken programmatically (`AgentSession.AutoSave`): no checkpoint prompt
 | When | Name | Transcript |
 |---|---|---|
 | Start of a handoff (`AgentSession.Handoff`) | `ray-handoff-donald-<time>` | yes |
-| Before a `/compact` | `ray-compact-before-<time>` | yes |
-| After a `/compact` | `ray-compact-after-<time>` | no |
+| Before a `/trim` | `ray-trim-before-<time>` | yes |
+| After a `/trim` | `ray-trim-after-<time>` | no |
 | `/save` with no name | `ray-saved-<time>` | yes, as `/save` always writes one |
 | `/transcribe` with no name (flags alone, such as `/transcribe --tools`, work too) | `ray-transcript-<time>.docx` | the transcript itself, a Word file like the one `/save` writes; a name you give without `.docx` is still Markdown |
 
 * **Handoff:** the save is the first thing `Handoff` does, after the target is validated and a handoff to the persona already in charge is ruled out (those save nothing). It is in `Handoff` and not in the tool's `ExecuteAsync` because the tool runs mid-turn, when the history ends with its own unanswered tool call; a session saved then would not load as a consistent conversation. `Handoff` runs right after the turn, so the file holds the conversation as it was, still under the persona being left. A failed save is reported as a warning and the handoff goes ahead, since the handoff loses nothing.
 * **Compact:** `AgentSession.Compact` saves before, compacts, then saves after. If the first save fails, nothing is dropped. It first works out what would be dropped; if that is nothing, neither save is taken. The "before" file holds every turn; the "after" file holds the shortened conversation and the compaction record.
-* **The saves chain backwards.** The shortened conversation records the "before" session's id (`previous_session_id` in the session file), and the compaction record names it. That "before" file holds the id from the compact before it, so following the ids walks back to the first one. Later saves carry the id, `/load` restores it and `/clear` drops it. It is only a pointer: deleting or renaming a session file breaks the chain there. A second compact within the same second gets a `-2` suffix on its "before" name rather than overwriting.
-* **Only the first save has a transcript.** The "after" save of a compact is the session file alone.
+* **The saves chain backwards.** The shortened conversation records the "before" session's id (`previous_session_id` in the session file), and the compaction record names it. That "before" file holds the id from the trim before it, so following the ids walks back to the first one. Later saves carry the id, `/load` restores it and `/clear` drops it. It is only a pointer: deleting or renaming a session file breaks the chain there. A second trim within the same second gets a `-2` suffix on its "before" name rather than overwriting.
+* **Only the first save has a transcript.** The "after" save of a trim is the session file alone.
 * **`/return` does not save.** Only the handoff that leaves a persona does.
-* **No session store, no saves.** `AgentBuilder.WithSessionManager` supplies the store (both apps pass the one they use for `/save` and `/load`). A library user who does not pass one gets no automatic saves, and handoff and compact work as before.
+* **No session store, no saves.** `AgentBuilder.WithSessionManager` supplies the store (both apps pass the one they use for `/save` and `/load`). A library user who does not pass one gets no automatic saves, and handoff and trim work as before.
 * **Naming is shared.** `AgentSession.SaveName(kind)` builds the name; `LocalTime.FileStamp` the date, time and zone.
 
 ## Why the switch is deferred
@@ -223,7 +223,7 @@ Two problems turned up in real use and are fixed; neither is specific to handoff
 
 * **A dropped connection no longer derails a turn.** When a request got no response (a reset or dropped connection, a timeout), the loop told the model "the previous request failed ... try a different approach". The model never saw the request, so it did something else; a dropped `/save` checkpoint produced a long unrelated memory entry. Now the same request is resent unchanged, with no error text or `sys>` prompt in the history. Errors the API answered with a status code behave as before.
 * **A lost network is waited out.** On such a failure the loop checks, separately, whether the LLM's host can be reached: an adapter with a gateway, DNS, and a TCP connection, each capped at a few seconds, using only the .NET network classes. It prints one line, for example `Network: Wi-Fi up; DNS ok; api.anthropic.com:443 timed out`. If the host cannot be reached it waits up to 30 seconds, checking every 2, and resends. That wait is not one of the three retries, so three wifi drops in a row no longer use them up in under four seconds. If the network never comes back the turn stops with a clear message; Ctrl+C ends the wait. A local (loopback) endpoint such as Ollama is not checked. `ILlmClient.Endpoint` names the host to check, and `AgentLoop` takes an `IConnectivityProbe` so tests can script the network.
-* **The context-size estimate no longer explodes on the first turn.** After a turn it scaled the whole message estimate by the provider's count over the message estimate. The provider's count includes the fixed ~15,000 tokens of system prompt and tools, so after "who are you" (about 3 tokens) the ratio was about 5,000 and the first reply came out as 2.5 million tokens, "251% full", with a false 95% warning. The estimate is now the provider's count plus the estimated growth since, with the ratio measured on the messages alone and kept between 0.5 and 2.0. `/compact` reports the provider's count as "before" and that less the dropped turns as "after".
+* **The context-size estimate no longer explodes on the first turn.** After a turn it scaled the whole message estimate by the provider's count over the message estimate. The provider's count includes the fixed ~15,000 tokens of system prompt and tools, so after "who are you" (about 3 tokens) the ratio was about 5,000 and the first reply came out as 2.5 million tokens, "251% full", with a false 95% warning. The estimate is now the provider's count plus the estimated growth since, with the ratio measured on the messages alone and kept between 0.5 and 2.0. `/trim` reports the provider's count as "before" and that less the dropped turns as "after".
 
 ## Live check against the real API
 

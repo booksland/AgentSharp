@@ -123,7 +123,7 @@ public class SessionManagerTests : IDisposable
         history.AddToolResults([new AgentSharpLib.Llm.ToolResultBlock { ToolUseId = "t", Content = "x" }]); // a user message, but not a question
         history.AddUserMessage("nudge", AgentSharpLib.Llm.PromptKind.Sys);                                  // counts, like any prompt
         history.AddUserMessage("second");
-        history.RestoreOffsets(prompts: 10, turns: 10);                                                      // 10 more were compacted away
+        history.RestoreOffsets(prompts: 10, turns: 10);                                                      // 10 more were trimmed away
         await _manager.SaveAsync(history, "counted");
 
         var info = Assert.Single(_manager.ListSessions());

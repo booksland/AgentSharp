@@ -116,14 +116,14 @@ dotnet run --project AgentSharpApp
 | `/personas [n] [filter]` | List the personas with their roles; created ones are tagged `[user]` or `[project]`. With a filter, those whose full name, nickname, an alias, superprompt or role contains it (case ignored), with a `*` after the nickname and a snippet where only the superprompt or role matched; with n, only the first n results (`/personas 3 canada`). The most used come first: each prompt a Pando Intellectual answers is counted, and the tally in `~/.agentsharp/persona-usage.json` is written on `/save` or an autosave |
 | `/handoff <persona> [prompt]` | Hand the conversation, with its history, to another persona, then submit the optional prompt to it |
 | `/return [reason]` | Hand it back to the persona that handed it over |
-| `/compact -N \| +N \| N` | Drop the oldest turns (`-N` drops N%, `+N` keeps N%); saves before and after |
+| `/trim -N \| +N \| N` | Drop the oldest turns (`-N` drops N%, `+N` keeps N%); saves before and after |
 | `/save [id]` | Save session (with a `.docx` transcript) |
 | `/load <id|n>` | Load a session, by id or by its number in the last `/sessions` list |
 | `/sessions [n] [query]` | List saved sessions, or those whose id contains the query (case ignored); with n, only the n most recent of them (`/sessions 10 steve`) |
 | `/status` | Agent status, including the available superprompts |
 | `/model` | Show the current provider and model |
 | `/memory [clear [shared]]` | View memory; delete this persona's, or the shared one |
-| `/transcribe [name] [Qn] [--tools] [--thinking|--no-thinking] [--chain] [--memory]` | Write a Q&A transcript. `Qn` (or `Cn`, `Sn`...) begins it at that prompt; `En`, `Mn`, `Hn` and `Tn` begin at that record. Memories (recalled and saved) are left out unless you give `--memory`; thoughts are included (`--thinking`, the default) unless you give `--no-thinking`. `--chain` puts back the turns `/compact` dropped, from the sessions saved before each compact, and says if any can no longer be recovered |
+| `/transcribe [name] [Qn] [--tools] [--thinking|--no-thinking] [--chain] [--memory]` | Write a Q&A transcript. `Qn` (or `Cn`, `Sn`...) begins it at that prompt; `En`, `Mn`, `Hn` and `Tn` begin at that record. Memories (recalled and saved) are left out unless you give `--memory`; thoughts are included (`--thinking`, the default) unless you give `--no-thinking`. `--chain` puts back the turns `/trim` dropped, from the sessions saved before each trim, and says if any can no longer be recovered |
 | `/request` | Toggle request trace |
 | `/history` | Toggle history trace |
 | `/tools` | Toggle tools trace |

@@ -9,7 +9,7 @@ namespace AgentSharp.Tests.Agent;
 
 /// <summary>
 /// /status is recorded in the history (kind Sts, shown as T21 in a transcript) so that /save keeps it and a
-/// transcript shows it. Like the /compact and handoff records it is never sent to the model and changes
+/// transcript shows it. Like the /trim and handoff records it is never sent to the model and changes
 /// nothing about the size of the conversation.
 /// </summary>
 public class StatusRecordTests : IDisposable

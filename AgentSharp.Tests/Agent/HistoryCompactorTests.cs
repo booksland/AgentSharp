@@ -94,7 +94,7 @@ public class HistoryCompactorTests
 
         Assert.True(result.Calibrated);
         Assert.Equal(real, result.TokensBefore);                            // "before" is the provider's count
-        Assert.True(result.TokensAfter >= overhead);                        // the fixed overhead is still sent after a compact
+        Assert.True(result.TokensAfter >= overhead);                        // the fixed overhead is still sent after a trim
         Assert.InRange(result.TokensBefore - result.TokensAfter, messagesReal * 3 / 10, messagesReal * 7 / 10); // about half the messages went
         Assert.False(HistoryCompactor.Compact(Sample(), 50, dropOldest: true).Calibrated);
     }
@@ -341,7 +341,7 @@ public class HistoryCompactorTests
             var md = File.ReadAllText(AgentSharpLib.Transcripts.ConversationTranscript.Write(loaded, "prompt", dir, "t")).Replace("\r\n", "\n");
             Assert.Contains("## Q5\n", md); // numbering carries on past the 4 dropped prompts
             Assert.Contains("## M6\n", md); // shares the number of the last prompt (the nudge, S6)
-            Assert.Contains("Conversation compacted: dropped the 4 oldest turns", md);
+            Assert.Contains("Conversation trimmed: dropped the 4 oldest turns", md);
             Assert.DoesNotContain("## A7", md);
 
             var llm = new FakeLlmClient().Enqueue(new LlmResponse { Message = ChatMessage.AssistantText("ok"), StopReason = "end_turn" });

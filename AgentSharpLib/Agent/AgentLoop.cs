@@ -95,7 +95,7 @@ public class AgentLoop
 
     /// <summary>
     /// Asks the provider how big the conversation is now and records the answer, so <see cref="DescribeContextUsage"/> and
-    /// /compact report a real count. Does nothing if the provider can't or won't say. It is only ever a nicety on
+    /// /trim report a real count. Does nothing if the provider can't or won't say. It is only ever a nicety on
     /// top of /save and /load, so it never throws: whatever goes wrong here must not stop them finishing.
     /// </summary>
     public async Task RefreshTokenCountAsync(CancellationToken ct = default)
@@ -139,7 +139,7 @@ public class AgentLoop
     private void WarnIfContextNearlyFull(int inputTokens, int cacheCreationTokens, int cacheReadTokens)
     {
         var used = (long)inputTokens + cacheCreationTokens + cacheReadTokens;
-        _history.RecordPromptUsage(used, RequestOverheadTokens()); // lets /compact and the context warning use real token figures
+        _history.RecordPromptUsage(used, RequestOverheadTokens()); // lets /trim and the context warning use real token figures
         var percent = (int)(used * 100 / Math.Max(ContextWindowTokens, 1));
         var threshold = percent >= 95 ? 95 : percent >= 90 ? 90 : percent >= 80 ? 80 : 0;
         if (threshold <= _contextWarnedAt) return;
@@ -149,7 +149,7 @@ public class AgentLoop
 
     private string ContextWarningText(long percent, long used) =>
         $"Context is {percent}% full ({used:N0} of {ContextWindowTokens:N0} tokens). " +
-        "Use /compact 50 to keep the most recent 50% of turns (or /save then /clear) soon -- once the limit is reached every request fails.";
+        "Use /trim 50 to keep the most recent 50% of turns (or /save then /clear) soon -- once the limit is reached every request fails.";
 
     private string? _pendingContextWarning;
 
@@ -167,7 +167,7 @@ public class AgentLoop
 
     /// <summary>
     /// The warning to show before a command prompt: once the context is 95% full it is repeated before
-    /// every prompt, with the current figures (so /compact is reflected). Null below 95%, or when
+    /// every prompt, with the current figures (so /trim is reflected). Null below 95%, or when
     /// the turn that just ended already showed it.
     /// </summary>
     public string? ContextWarningForPrompt()
@@ -994,14 +994,14 @@ public class AgentLoop
     private LlmRequest BuildRequest() => new()
     {
         SystemPrompt = _systemPrompt,
-        // A /compact, handoff or /status record is local bookkeeping for saves and transcripts, not part of the conversation.
+        // A /trim, handoff or /status record is local bookkeeping for saves and transcripts, not part of the conversation.
         Messages = WithIdentityReminder(WithCompactionNote(MergeConsecutiveUserText(_history.Messages.Where(m => !m.Kind.IsLocalRecord()).ToList()))),
         Tools = _toolScope is null ? _tools.GetDefinitions() : _tools.GetDefinitions(_toolScope.Permits),
         MaxTokens = _maxTokens
     };
 
     /// <summary>
-    /// After a /compact the conversation starts mid-way. Tell the model so inside the first message of this request (a copy;
+    /// After a /trim the conversation starts mid-way. Tell the model so inside the first message of this request (a copy;
     /// the history is untouched), instead of letting it guess from what it can see that work may have been lost. Inside an
     /// existing message because a separate one would put two messages of the same role in a row.
     /// </summary>
@@ -1030,7 +1030,7 @@ public class AgentLoop
         var textAt = blocks.FindIndex(b => b is TextBlock);
         if (textAt < 0) return messages;
 
-        var note = $"[Note from the application: this conversation was shortened with /compact. Its oldest {_history.PromptOffset} prompts and their replies were removed to save space, " +
+        var note = $"[Note from the application: this conversation was shortened with /trim. Its oldest {_history.PromptOffset} prompts and their replies were removed to save space, " +
                    "so what follows starts part-way through. Nothing else was lost; if you need detail from the removed part, re-read the relevant files or ask the user.]";
         blocks[textAt] = new TextBlock { Text = note + "\n\n" + ((TextBlock)blocks[textAt]).Text };
         messages[0] = first with { Content = blocks };
@@ -1310,7 +1310,7 @@ public class AgentLoop
     /// <summary>
     /// Where the tokens of the request that was just rejected are going, estimated at 4 characters per
     /// token: the system prompt, the tool definitions and the messages. Set beside the provider's own count it
-    /// shows whether the messages account for it (they should, once /compact has run) or something else does.
+    /// shows whether the messages account for it (they should, once /trim has run) or something else does.
     /// </summary>
     private string DescribeRequestBreakdown()
     {

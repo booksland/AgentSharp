@@ -65,7 +65,7 @@ public static class TranscriptSummarizer
         }
     }
 
-    /// <summary>The questions and answers of the session as loaded (not the turns /compact dropped): your prompts and the replies' own text, whole.</summary>
+    /// <summary>The questions and answers of the session as loaded (not the turns /trim dropped): your prompts and the replies' own text, whole.</summary>
     internal static string ConversationText(ConversationHistory history)
     {
         var kinds = new List<PromptKind>();

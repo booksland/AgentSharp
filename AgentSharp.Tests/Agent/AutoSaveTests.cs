@@ -9,7 +9,7 @@ using AgentSharpLib.Memory;
 
 namespace AgentSharp.Tests.Agent;
 
-/// <summary>The automatic saves: before and after /compact, and before a handoff.</summary>
+/// <summary>The automatic saves: before and after /trim, and before a handoff.</summary>
 public class AutoSaveTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "agentsharp_autosave_" + Guid.NewGuid().ToString("N")[..8]);
@@ -178,12 +178,12 @@ public class AutoSaveTests : IDisposable
         var outcome = session.Compact(50, dropOldest: true);
 
         Assert.True(outcome.Result!.TurnsDropped > 0);
-        Assert.Matches(@"^ray-compact-before-\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d-[A-Z0-9]+$", outcome.Before!.SessionId!);
-        Assert.Matches(@"^ray-compact-after-\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d-[A-Z0-9]+$", outcome.After!.SessionId!);
+        Assert.Matches(@"^ray-trim-before-\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d-[A-Z0-9]+$", outcome.Before!.SessionId!);
+        Assert.Matches(@"^ray-trim-after-\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d-[A-Z0-9]+$", outcome.After!.SessionId!);
         Assert.NotNull(outcome.Before.TranscriptPath);
         Assert.Null(outcome.After.TranscriptPath);
-        Assert.Single(Transcripts("ray-compact-before-*.docx"));
-        Assert.Empty(Transcripts("ray-compact-after-*.docx"));
+        Assert.Single(Transcripts("ray-trim-before-*.docx"));
+        Assert.Empty(Transcripts("ray-trim-after-*.docx"));
 
         // Before holds every turn; after holds the shortened conversation and the compaction record.
         var sessions = new SessionManager(_dir);
@@ -246,15 +246,15 @@ public class AutoSaveTests : IDisposable
         var session = await BuildAsync(llm);
         for (var i = 0; i < 4; i++) await session.SendAsync($"question {i}");
 
-        var outcome = session.Compact(50, dropOldest: true, commandText: "/compact -50");
+        var outcome = session.Compact(50, dropOldest: true, commandText: "/trim -50");
 
         Assert.True(outcome.Result!.TurnsDropped > 0);
         var kinds = UserTextAndRecords(session);
-        Assert.Equal("user: /compact -50", kinds[^2]);
-        Assert.StartsWith("record: Conversation compacted", kinds[^1]);
+        Assert.Equal("user: /trim -50", kinds[^2]);
+        Assert.StartsWith("record: Conversation trimmed", kinds[^1]);
 
         var before = session.History.Count;
-        var nothing = session.Compact(100, dropOldest: false, commandText: "/compact +100");   // keep everything: nothing to drop
+        var nothing = session.Compact(100, dropOldest: false, commandText: "/trim +100");   // keep everything: nothing to drop
         Assert.Equal(0, nothing.Result!.TurnsDropped);
         Assert.Equal(before, session.History.Count);
     }
@@ -280,7 +280,7 @@ public class AutoSaveTests : IDisposable
         Assert.Equal(sessions.PathOf(secondId), (await sessions.LoadAsync(second.After!.SessionId!))!.PreviousSessionId);
         Assert.Equal(sessions.PathOf(firstId), (await sessions.LoadAsync(secondId))!.PreviousSessionId);
         Assert.Null((await sessions.LoadAsync(firstId))!.PreviousSessionId);
-        Assert.Contains($"Before compacting: session {secondId}.", session.History.Messages[^1].GetText());
+        Assert.Contains($"Before trimming: session {secondId}.", session.History.Messages[^1].GetText());
     }
 
     [Fact]
@@ -505,15 +505,15 @@ public class AutoSaveTests : IDisposable
         for (var i = 0; i < 4; i++) llm.Enqueue(Reply($"answer {i}"));
         var session = await BuildAsync(llm);
         for (var i = 0; i < 4; i++) await session.SendAsync($"question {i}");
-        async Task<string> Row() => (await StatusReport.BuildAsync(session)).Single(r => r.Label == "Pre-compact session").ToString();
+        async Task<string> Row() => (await StatusReport.BuildAsync(session)).Single(r => r.Label == "Pre-trim session").ToString();
 
-        Assert.Equal("Pre-compact session: (none)", await Row());
+        Assert.Equal("Pre-trim session: (none)", await Row());
 
         var id = session.Compact(50, dropOldest: true).Before!.SessionId!;
-        Assert.Equal($"Pre-compact session: {id}", await Row());
+        Assert.Equal($"Pre-trim session: {id}", await Row());
 
         File.Delete(new SessionManager(_dir).PathOf(id)!);
-        Assert.Equal($"Pre-compact session: {id} (not found)", await Row());
+        Assert.Equal($"Pre-trim session: {id} (not found)", await Row());
     }
 
     [Fact]
@@ -526,8 +526,8 @@ public class AutoSaveTests : IDisposable
         Assert.Equal(0, outcome.Result!.TurnsDropped);
         Assert.Null(outcome.Before);
         Assert.Null(outcome.After);
-        Assert.Empty(SessionFiles("ray-compact-*.json"));
-        Assert.Empty(Transcripts("ray-compact-*.docx"));
+        Assert.Empty(SessionFiles("ray-trim-*.json"));
+        Assert.Empty(Transcripts("ray-trim-*.docx"));
     }
 
     [Fact]
@@ -544,6 +544,6 @@ public class AutoSaveTests : IDisposable
         Assert.Null(outcome.Before);
         Assert.Null(outcome.After);
         Assert.Null(session.History.PreviousSessionId); // nothing was saved, so there is nothing to point to
-        Assert.DoesNotContain("Before compacting", session.History.Messages[^1].GetText());
+        Assert.DoesNotContain("Before trimming", session.History.Messages[^1].GetText());
     }
 }

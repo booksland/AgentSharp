@@ -21,7 +21,7 @@ public class CommandParserTests
     [InlineData("/return", CommandType.Return)]
     [InlineData("/handoff", CommandType.Handoff)]
     [InlineData("/personas", CommandType.Personas)]
-    [InlineData("/compact", CommandType.Compact)]
+    [InlineData("/trim", CommandType.Trim)]
     [InlineData("/save", CommandType.Save)]
     [InlineData("/sessions", CommandType.Sessions)]
     [InlineData("/ls", CommandType.Sessions)]

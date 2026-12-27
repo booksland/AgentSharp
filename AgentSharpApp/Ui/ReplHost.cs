@@ -721,24 +721,24 @@ public class ReplHost
                         commandText: string.IsNullOrWhiteSpace(command.Argument) ? "/return" : $"/return {command.Argument}");   // recorded as the caller's prompt
                 break;
 
-            case CommandType.Compact:
+            case CommandType.Trim:
                 if (!HistoryCompactor.TryParse(command.Argument, out var compactPercent, out var compactDropOldest))
                 {
-                    AnsiConsole.MarkupLine("[yellow]Usage: /compact -N (drop the oldest turns making up at least N% of the estimated tokens) or /compact +N | N (keep the most recent turns making up at least N%); N is 1-99.[/]");
+                    AnsiConsole.MarkupLine("[yellow]Usage: /trim -N (drop the oldest turns making up at least N% of the estimated tokens) or /trim +N | N (keep the most recent turns making up at least N%); N is 1-99.[/]");
                     break;
                 }
                 // Saved before (with a transcript) and after (without), automatically: no checkpoint prompt, no model call.
-                var outcome = _session.Compact(compactPercent, compactDropOldest, commandText: $"/compact {command.Argument}".TrimEnd());   // recorded as the caller's prompt
+                var outcome = _session.Compact(compactPercent, compactDropOldest, commandText: $"/trim {command.Argument}".TrimEnd());   // recorded as the caller's prompt
                 if (outcome.Before is { } savedBefore)
                     AnsiConsole.MarkupLine(savedBefore.Error is null ? $"[green]{Markup.Escape(savedBefore.Describe())}[/]" : $"[yellow]{Markup.Escape(savedBefore.Describe())}[/]");
-                if (outcome.Result is not { } compacted)
+                if (outcome.Result is not { } trimmed)
                 {
-                    AnsiConsole.MarkupLine("[red]Compact cancelled:[/] the session could not be saved first, so nothing was dropped.");
+                    AnsiConsole.MarkupLine("[red]Trim cancelled:[/] the session could not be saved first, so nothing was dropped.");
                     break;
                 }
-                AnsiConsole.MarkupLine(compacted.TurnsDropped == 0
-                    ? $"[yellow]{Markup.Escape(compacted.DescribeNothingDropped())}[/]"
-                    : $"[yellow]Compacted:[/] dropped the {compacted.TurnsDropped} oldest turns, kept {compacted.TurnsKept}; {(compacted.Calibrated ? "calibrated" : "estimated")} tokens {compacted.TokensBefore:N0} -> {compacted.TokensAfter:N0}. The next request re-writes the prompt cache (~{compacted.TokensAfter:N0} tokens at the cache-write price), so compact less often rather than more. The dropped turns are in the session saved before the compact.");
+                AnsiConsole.MarkupLine(trimmed.TurnsDropped == 0
+                    ? $"[yellow]{Markup.Escape(trimmed.DescribeNothingDropped())}[/]"
+                    : $"[yellow]Trimmed:[/] dropped the {trimmed.TurnsDropped} oldest turns, kept {trimmed.TurnsKept}; {(trimmed.Calibrated ? "calibrated" : "estimated")} tokens {trimmed.TokensBefore:N0} -> {trimmed.TokensAfter:N0}. The next request re-writes the prompt cache (~{trimmed.TokensAfter:N0} tokens at the cache-write price), so trim less often rather than more. The dropped turns are in the session saved before the trim.");
                 if (outcome.After is { } savedAfter)
                     AnsiConsole.MarkupLine(savedAfter.Error is null ? $"[green]{Markup.Escape(savedAfter.Describe())}[/]" : $"[yellow]{Markup.Escape(savedAfter.Describe())}[/]");
                 break;
@@ -1141,7 +1141,7 @@ public class ReplHost
 
     /// <summary>
     /// /sessions -chains: a nested hierarchy of session ids. Each top-level session (the latest save of a conversation; the
-    /// <paramref name="limit"/> most recent) has the session saved before its /compact nested under it, and that one's
+    /// <paramref name="limit"/> most recent) has the session saved before its /trim nested under it, and that one's
     /// predecessor under it, and so on. Numbers are the same as in the plain list, so /load &lt;n&gt; still works.
     /// </summary>
     private void PrintSessionChains(int? limit = null, string? query = null)
@@ -1266,7 +1266,7 @@ public class ReplHost
             .AddColumn("Description")
             .AddRow("/help, /h, /?", "Show this help")
             .AddRow("/? <query>", "Ask the answer engine: sends the prompt \"ask_answer_engine <query>\"")
-            .AddRow("/compact -N | +N | N", "Drop the oldest turns making up at least N% of the estimated tokens (-N), or keep only the most recent turns making up at least N% (+N or N). Saves the session first (with a .docx transcript) and again after, automatically, as <persona>-compact-before-<time> and -after-<time>")
+            .AddRow("/trim -N | +N | N", "Drop the oldest turns making up at least N% of the estimated tokens (-N), or keep only the most recent turns making up at least N% (+N or N). Saves the session first (with a .docx transcript) and again after, automatically, as <persona>-trim-before-<time> and -after-<time>")
             .AddRow("/clear, /cls [[persona]] [[prompt]]", $"Start a new conversation; optionally switch Pando Intellectual ({string.Join(", ", SystemPromptBuilder.AvailableSuperPrompts)}); /clear <saved-session-id> is /load <saved-session-id>")
             .AddRow("/personas [[n]] [[filter]]", "List the Pando Intellectuals, including ones created with create_digital (the alchemist's tool), or those whose name, nickname, alias, superprompt or role contains the filter; most used first, and n shows only the first n")
             .AddRow("/handoff <persona> [[prompt]]", "Hand the conversation, with its history, to another Pando Intellectual, then submit the optional prompt to it; shows the handoff stack")
@@ -1276,14 +1276,14 @@ public class ReplHost
             .AddRow("/return [[reason]]", "Hand the conversation back to the Pando Intellectual that handed it over (the same history continues); shows the handoff stack. The stack is saved with /save and restored by /load")
             .AddRow("/save [[id]] [[--tools]] [[--thinking|--no-thinking]] [[--chain]] [[--memory]]", "Send a \"Checkpoint (/save)\" prompt, wait for the reply, then save the conversation (and a .docx transcript; without an id it is named <persona>-saved-<time>; the flags shape the transcript only)")
             .AddRow("/load, /resume <id|n>", "Continue a saved conversation, by id or by its number in the last /sessions list (sends a \"Resumed (/load)\" prompt and shows the reply)")
-            .AddRow("/sessions, /ls [[n]] [[query]] [[-chains]]", "List saved conversations, or those whose id contains the query; n shows only the n most recent; -chains shows a nested hierarchy: each top-level session with the earlier sessions it continues (from /compact) nested under it, n counting top-level sessions")
-            .AddRow("/find [[n]] <text>", "Search the saved conversations for the text, most recent chain first (each chain from its latest session back through the sessions /compact saved), newest message first; shows the first n hits (default 10) with their session and message number. In double quotes (/find 20 \"fart\") it matches whole words only: the characters either side must not be letters or digits, and a word may contain ' _ - or & between letters or digits (fart's, fart-knocker, snake_fart are not \"fart\"); a search containing a . (\"fart.com\", \"3.14\") is bounded at the start only, so it also finds fart.com.au and 3.14159")
-            .AddRow("/status [[--chain]]", "Model, superprompts, handoff stack, tools, token usage, directory. The figures are for this session; --chain adds, on the same line, the figures for the whole chain (this conversation and the earlier sessions /compact saved)")
+            .AddRow("/sessions, /ls [[n]] [[query]] [[-chains]]", "List saved conversations, or those whose id contains the query; n shows only the n most recent; -chains shows a nested hierarchy: each top-level session with the earlier sessions it continues (from /trim) nested under it, n counting top-level sessions")
+            .AddRow("/find [[n]] <text>", "Search the saved conversations for the text, most recent chain first (each chain from its latest session back through the sessions /trim saved), newest message first; shows the first n hits (default 10) with their session and message number. In double quotes (/find 20 \"fart\") it matches whole words only: the characters either side must not be letters or digits, and a word may contain ' _ - or & between letters or digits (fart's, fart-knocker, snake_fart are not \"fart\"); a search containing a . (\"fart.com\", \"3.14\") is bounded at the start only, so it also finds fart.com.au and 3.14159")
+            .AddRow("/status [[--chain]]", "Model, superprompts, handoff stack, tools, token usage, directory. The figures are for this session; --chain adds, on the same line, the figures for the whole chain (this conversation and the earlier sessions /trim saved)")
             .AddRow("/summarize [[prompt]] (also /summary)", "Show a summary of the conversation as it is now: the Summary section alone (one model call). The optional prompt is guidance for the summary, e.g. /summarize for my manager, in 100 words; /abstract takes none")
             .AddRow("/abstract", "Show an abstract, summary and key points of the conversation as it is now (one model call; the same text a transcript opens with)")
             .AddRow("/model", "Show the current provider and model")
             .AddRow("/memory, /mem [[clear [[shared]]]]", "Show memory; clear this Pando Intellectual's, or the shared one")
-            .AddRow("/transcribe [[name]] [[Qn]] [[--tools]] [[--thinking|--no-thinking]] [[--chain]] [[--memory]]", "Write a Q&A transcript (<name>.md, or <name>.docx; without a name it is <persona>-transcript-<time>.docx); --tools adds tool calls and results, --thinking (the default) includes thoughts and --no-thinking omits them, --chain adds the turns /compact dropped, --memory includes memories; Qn (or Cn, Sn...) begins at that prompt")
+            .AddRow("/transcribe [[name]] [[Qn]] [[--tools]] [[--thinking|--no-thinking]] [[--chain]] [[--memory]]", "Write a Q&A transcript (<name>.md, or <name>.docx; without a name it is <persona>-transcript-<time>.docx); --tools adds tool calls and results, --thinking (the default) includes thoughts and --no-thinking omits them, --chain adds the turns /trim dropped, --memory includes memories; Qn (or Cn, Sn...) begins at that prompt")
             .AddRow("/exit, /quit, /q", "Do a /save (checkpoint, session and .docx transcript), then quit. If the save fails it does not quit: /exit again to retry, or Ctrl+C at the prompt to quit without saving")
             .AddRow("Ctrl+C", "Interrupt the agent mid-reply (at the prompt: quit)");
 

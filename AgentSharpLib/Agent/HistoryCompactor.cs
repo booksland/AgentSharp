@@ -2,7 +2,7 @@ using AgentSharpLib.Llm;
 
 namespace AgentSharpLib.Agent;
 
-/// <summary>What a /compact did: turns dropped and kept, and the estimated tokens before and after.</summary>
+/// <summary>What a /trim did: turns dropped and kept, and the estimated tokens before and after.</summary>
 public sealed record CompactResult(int TurnsDropped, int TurnsKept, long TokensBefore, long TokensAfter, bool Calibrated = false)
 {
     /// <summary>When nothing was dropped: the oldest turn's share of the conversation's estimated tokens, in percent.</summary>
@@ -14,7 +14,7 @@ public sealed record CompactResult(int TurnsDropped, int TurnsKept, long TokensB
         0 => "Nothing to drop: the conversation is empty.",
         1 => "Nothing to drop: there is only one turn, and the newest turn is always kept.",
         _ => $"Nothing to drop: the oldest turn is about {OldestTurnPercent}% of the conversation, and the newer turns " +
-             "alone are less than you asked to keep. /compact -1 drops just that oldest turn.",
+             "alone are less than you asked to keep. /trim -1 drops just that oldest turn.",
     };
 }
 
@@ -27,7 +27,7 @@ public sealed record CompactResult(int TurnsDropped, int TurnsKept, long TokensB
 public static class HistoryCompactor
 {
     /// <summary>
-    /// Parses a /compact argument. "-50" drops the oldest turns making up at least 50% of the
+    /// Parses a /trim argument. "-50" drops the oldest turns making up at least 50% of the
     /// estimated tokens; "+50" or "50" keeps the most recent turns making up at least 50%.
     /// The percentage must be 1-99.
     /// </summary>
@@ -110,9 +110,9 @@ public static class HistoryCompactor
 
         var firstDroppedPrompt = history.PromptOffset + 1;
         history.DropFirst(starts[dropped]);
-        history.AddCompactionNote($"Conversation compacted: dropped the {dropped} oldest turns (prompts {firstDroppedPrompt}-{history.PromptOffset}), " +
+        history.AddCompactionNote($"Conversation trimmed: dropped the {dropped} oldest turns (prompts {firstDroppedPrompt}-{history.PromptOffset}), " +
             $"kept {starts.Count - dropped} ({(calibrated ? "calibrated" : "estimated")} tokens {tokensBefore:N0} -> {tokensAfter:N0})." +
-            (savedAs is null ? "" : $" Before compacting: session {Memory.SessionManager.IdOf(savedAs)}."));
+            (savedAs is null ? "" : $" Before trimming: session {Memory.SessionManager.IdOf(savedAs)}."));
         if (savedAs is not null) history.PreviousSessionId = savedAs;
         return new CompactResult(dropped, starts.Count - dropped, tokensBefore, tokensAfter, calibrated);
     }
@@ -145,7 +145,7 @@ public static class HistoryCompactor
 
     private static double EstimateMessageTokens(ChatMessage message)
     {
-        // A /compact, handoff or /status record is never sent, so it is worth no tokens.
+        // A /trim, handoff or /status record is never sent, so it is worth no tokens.
         if (message.Kind.IsLocalRecord()) return 0;
 
         double tokens = 0;

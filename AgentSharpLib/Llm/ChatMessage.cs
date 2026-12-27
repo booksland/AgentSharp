@@ -100,7 +100,7 @@ public record ChatMessage
     [JsonIgnore]
     public int? Number { get; init; }
 
-    /// <summary>An assistant-role record that /compact ran, so /save and transcripts show where history was dropped.</summary>
+    /// <summary>An assistant-role record that /trim ran, so /save and transcripts show where history was dropped.</summary>
     public static ChatMessage AssistantCompaction(string text) => AssistantText(text) with { Kind = PromptKind.Cmp };
 
     /// <summary>An assistant-role record that the conversation was handed to another persona (or returned), so /save and transcripts show where.</summary>
@@ -185,7 +185,7 @@ public enum PromptKind
     Chk,
     /// <summary>An assistant-role record of an API error that ended the turn (E21 in transcripts).</summary>
     Err,
-    /// <summary>An assistant-role record that /compact dropped the oldest turns (M21 in transcripts). Never sent to a provider.</summary>
+    /// <summary>An assistant-role record that /trim dropped the oldest turns (M21 in transcripts). Never sent to a provider.</summary>
     Cmp,
     /// <summary>An assistant-role record that the conversation was handed to another persona or returned (H21 in transcripts). Never sent to a provider.</summary>
     Hnd,
@@ -224,7 +224,7 @@ public static class PromptKinds
     };
 
     /// <summary>
-    /// True for the assistant-role records that only the application keeps -- a /compact record, a handoff or
+    /// True for the assistant-role records that only the application keeps -- a /trim record, a handoff or
     /// return, a /status listing. They are saved and shown in transcripts but never sent to a provider, are not
     /// part of the conversation's size, and are not "the last answer".
     /// </summary>

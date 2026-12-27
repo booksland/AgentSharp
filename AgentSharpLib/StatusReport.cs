@@ -24,7 +24,7 @@ public static class StatusReport
     /// its exact count first (bounded to a few seconds; it cannot throw).
     /// </summary>
     /// <param name="chain">Adds, on the same line, the figures for the whole chain: this conversation and the earlier
-    /// sessions /compact saved. The counts come from the messages; the usage figures from what each save recorded.</param>
+    /// sessions /trim saved. The counts come from the messages; the usage figures from what each save recorded.</param>
     public static async Task<IReadOnlyList<StatusRow>> BuildAsync(AgentSession session, CancellationToken ct = default, bool chain = false)
     {
         var loop = session.Loop;
@@ -33,7 +33,7 @@ public static class StatusReport
         if (loop.EstimateContextTokens().Kind != TokenCountKind.Actual)
             await loop.RefreshTokenCountAsync(ct);
 
-        // The session saved before the latest /compact. Say so if its file has since been deleted or renamed.
+        // The session saved before the latest /trim. Say so if its file has since been deleted or renamed.
         var link = session.History.PreviousSessionId;
         var previous = link is null ? null : SessionManager.IdOf(link);
         var previousNote = link is not null && session.Sessions?.Exists(link) == false ? "(not found)" : null;
@@ -59,7 +59,7 @@ public static class StatusReport
             new("Tools", session.Tools.All.Count.ToString(), $"({toolNames})"),
             new("Turns", WithChain(session.History.TurnCount.ToString(), whole?.History.TurnCount.ToString())),
             new("Messages", WithChain(session.History.Count.ToString(), whole?.History.Count.ToString())),
-            new("Pre-compact session", previous ?? "(none)", previousNote),
+            new("Pre-trim session", previous ?? "(none)", previousNote),
             ChainLengthRow(session, whole),
             .. whole is null ? Array.Empty<StatusRow>() : [new StatusRow("Chain", whole.Describe())],
             new("Context", loop.DescribeContextUsage()),
@@ -96,7 +96,7 @@ public static class StatusReport
     }
 
     /// <summary>The personas present in the conversation history, in the order they first appear: "Andy Pando (12), Angie Pando (3), Ray Pando (1)", each with the number of responses it gave. With --chain the
-    /// history is the whole chain, so personas in turns /compact dropped are included.</summary>
+    /// history is the whole chain, so personas in turns /trim dropped are included.</summary>
     internal static string DescribeContributors(AgentSession session, ConversationHistory history)
     {
         var current = session.UsesCustomSystemPrompt ? null : SystemPromptBuilder.ResolveAgentName(session.SuperPrompt);
@@ -104,7 +104,7 @@ public static class StatusReport
         return names.Count == 0 ? "(none: a custom system prompt)" : string.Join(", ", names.Select(n => $"{n.Name} ({n.Responses})"));
     }
 
-    /// <summary>How many saved sessions the chain has: this one, then each earlier one /compact saved, found by following the links back.</summary>
+    /// <summary>How many saved sessions the chain has: this one, then each earlier one /trim saved, found by following the links back.</summary>
     private static StatusRow ChainLengthRow(AgentSession session, Chain? whole)
     {
         if (whole is not null) return Describe(whole.Chained.SessionsFollowed + 1, null);
@@ -123,14 +123,14 @@ public static class StatusReport
         return Describe(length, missing);
 
         static StatusRow Describe(int length, string? note) => new("Chain length",
-            length == 1 ? "1 session (not compacted)" : $"{length} sessions (this one and {length - 1} earlier)",
+            length == 1 ? "1 session (not trimmed)" : $"{length} sessions (this one and {length - 1} earlier)",
             note is null ? null : $"({note}; the chain may be longer)");
     }
 
     /// <summary>"12 (chain: 48)": the figure for this session, then, when asked for, the same figure for the whole chain.</summary>
     internal static string WithChain(string value, string? chain) => chain is null ? value : $"{value} (chain: {chain})";
 
-    /// <summary>The conversation with the turns /compact dropped put back, and the usage of every run that wrote it.</summary>
+    /// <summary>The conversation with the turns /trim dropped put back, and the usage of every run that wrote it.</summary>
     private sealed record Chain(ChainedHistory Chained, UsageSnapshot Usage, int SessionsWithUsage, int Runs)
     {
         public ConversationHistory History => Chained.History;
@@ -139,7 +139,7 @@ public static class StatusReport
         {
             var sessions = Chained.SessionsFollowed + 1;
             var text = Chained.SessionsFollowed == 0
-                ? "this conversation has not been compacted, so the chain is this session alone"
+                ? "this conversation has not been trimmed, so the chain is this session alone"
                 : $"this session and {Chained.SessionsFollowed} earlier saved session(s)";
             text += $"; usage recorded for {SessionsWithUsage} of {sessions} ({Runs} app run(s), each counted whole, with every conversation in it)";
             return Chained.Gap is null ? text : $"{text}. {Chained.Gap}";

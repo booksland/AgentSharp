@@ -114,7 +114,7 @@ public sealed class AgentBuilder
         return this;
     }
 
-    /// <summary>Where sessions are saved automatically: before and after a /compact, and before a
+    /// <summary>Where sessions are saved automatically: before and after a /trim, and before a
     /// handoff. Without one nothing is saved automatically. The session then keeps it as
     /// <see cref="AgentSession.Sessions"/>.</summary>
     public AgentBuilder WithSessionManager(SessionManager sessions)

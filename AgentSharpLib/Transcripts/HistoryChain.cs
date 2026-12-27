@@ -3,7 +3,7 @@ using AgentSharpLib.Memory;
 
 namespace AgentSharpLib.Transcripts;
 
-/// <summary>A conversation with the turns /compact dropped put back, for /transcribe --chain.</summary>
+/// <summary>A conversation with the turns /trim dropped put back, for /transcribe --chain.</summary>
 /// <param name="History">A new history: the recovered turns followed by the current ones.</param>
 /// <param name="SessionsFollowed">How many earlier saved sessions turns were taken from.</param>
 /// <param name="Gap">Why some earlier prompts are still missing, or null if the conversation is whole.</param>
@@ -13,14 +13,14 @@ public sealed record ChainedHistory(ConversationHistory History, int SessionsFol
     /// <summary>One line for the console.</summary>
     public string Describe() => (SessionsFollowed, Gap) switch
     {
-        (0, null) => "Chain: this conversation has not been compacted, so there is nothing earlier to add.",
+        (0, null) => "Chain: this conversation has not been trimmed, so there is nothing earlier to add.",
         (_, null) => $"Chain: added the earlier turns from {SessionsFollowed} saved session(s).",
         _ => $"Chain: added turns from {SessionsFollowed} saved session(s). {Gap}",
     };
 }
 
 /// <summary>
-/// Follows <see cref="ConversationHistory.PreviousSessionId"/> back through the sessions saved before each /compact.
+/// Follows <see cref="ConversationHistory.PreviousSessionId"/> back through the sessions saved before each /trim.
 /// Each of those holds what the next one dropped, followed by turns the next one kept; only the dropped part is
 /// taken, so nothing appears twice.
 /// </summary>
@@ -62,11 +62,11 @@ public static class HistoryChain
             ids.Add(id);
         }
 
-        // Compacted before sessions were chained, or the chain is broken: say which prompts are not here.
+        // Trimmed before sessions were chained, or the chain is broken: say which prompts are not here.
         string? gap = null;
         if (problem is not null || oldest.PromptOffset > 0)
         {
-            problem ??= "the conversation was compacted without recording the session saved before";
+            problem ??= "the conversation was trimmed without recording the session saved before";
             gap = oldest.PromptOffset > 0
                 ? $"Prompts 1-{oldest.PromptOffset} are missing: {problem}."
                 : $"Earlier turns may be missing: {problem}.";

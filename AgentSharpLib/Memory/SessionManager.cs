@@ -245,7 +245,7 @@ public class SessionManager
 
     /// <summary>
     /// <see cref="SaveAsync"/> for callers that cannot await -- the automatic saves taken in the
-    /// middle of a handoff or a /compact. Same file, same rules; returns null on the same failures.
+    /// middle of a handoff or a /trim. Same file, same rules; returns null on the same failures.
     /// </summary>
     public string? Save(ConversationHistory history, string? sessionId = null, HandoffState? handoff = null)
     {
@@ -507,7 +507,7 @@ public class SessionManager
     /// <summary>
     /// Chain search: looks for <paramref name="text"/> (case ignored) in the text of the messages (and tool results) of the saved
     /// sessions and returns the first <paramref name="limit"/> hits. It starts with the most recent chain (see
-    /// <see cref="SelectChainHeads"/>) and goes down each chain from its latest session to the oldest one /compact saved; within a
+    /// <see cref="SelectChainHeads"/>) and goes down each chain from its latest session to the oldest one /trim saved; within a
     /// session the newest message comes first. A message that appears in more than one file (an earlier save of the same
     /// conversation) is reported once, from the first file that holds it.
     /// </summary>
@@ -543,7 +543,7 @@ public class SessionManager
                     {
                         "assistant" => message.Kind switch
                         {
-                            "hnd" => "handoff", "cmp" => "compact", "sts" => "status", "err" => "error", _ => personas[i]
+                            "hnd" => "handoff", "cmp" => "trim", "sts" => "status", "err" => "error", _ => personas[i]
                         },
                         // A tool's output travels as a user-role message but is not something the user typed.
                         _ when ToolResultName(message, toolNames) is { } tool => tool,
@@ -563,7 +563,7 @@ public class SessionManager
     /// <summary>
     /// The persona that was answering at each message (the full name, "Andy Pando"), in step with <see cref="SessionData.Messages"/>.
     /// The handoff records in the history say where it changed, so the start is the "from" of the first one; with none (never
-    /// handed over, or they were dropped by /compact) it is the persona in charge when saved, else the one the session id starts with.
+    /// handed over, or they were dropped by /trim) it is the persona in charge when saved, else the one the session id starts with.
     /// "assistant" when nothing says.
     /// </summary>
     private static string[] PersonaNames(string sessionId, SessionData data)
@@ -692,7 +692,7 @@ public class SessionManager
 
     /// <summary>
     /// How many prompts the session holds, counted the way <see cref="ConversationHistory.QuestionCount"/> does: user messages
-    /// with text (not tool results), plus any /compact dropped from the front. Works on older sessions too.
+    /// with text (not tool results), plus any /trim dropped from the front. Works on older sessions too.
     /// </summary>
     private static int CountQuestions(SessionData session) =>
         session.PromptOffset + session.Messages.Count(m => m.Role == MessageRole.User && m.Content.Any(HasText));
@@ -792,10 +792,10 @@ public record SessionData
     public required string Id { get; init; }
     public DateTime CreatedAt { get; init; }
     public int MessageCount { get; init; }
-    /// <summary>Prompts and turns /compact dropped from the front; absent (0) in a session never compacted.</summary>
+    /// <summary>Prompts and turns /trim dropped from the front; absent (0) in a session never trimmed.</summary>
     public int PromptOffset { get; init; }
     public int TurnOffset { get; init; }
-    /// <summary>The full path of the history file saved before the latest /compact (see <see cref="ConversationHistory.PreviousSessionId"/>); absent if never compacted.</summary>
+    /// <summary>The full path of the history file saved before the latest /trim (see <see cref="ConversationHistory.PreviousSessionId"/>); absent if never trimmed.</summary>
     public string? PreviousSessionId { get; init; }
     /// <summary>Personas that handed the conversation over, most recent last; absent if it was never handed over.</summary>
     public List<string>? HandoffStack { get; init; }
@@ -843,7 +843,7 @@ public record SessionInfo
     public required string Id { get; init; }
     public DateTime CreatedAt { get; init; }
     public int MessageCount { get; init; }
-    /// <summary>The session saved before the latest /compact, which this one continues; null if none.</summary>
+    /// <summary>The session saved before the latest /trim, which this one continues; null if none.</summary>
     public string? PreviousSessionId { get; init; }
     /// <summary>Prompts in the session (the number the REPL and transcripts count), a more meaningful size than messages.</summary>
     public int QuestionCount { get; init; }

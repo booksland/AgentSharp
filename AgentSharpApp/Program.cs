@@ -66,7 +66,7 @@ internal class Program
             // Output and approval are the only terminal-specific pieces; everything
             // else is the library's default wiring.
             AgentSession session = null!;
-            // One session store for the REPL and for the automatic saves (before/after /compact, before a handoff).
+            // One session store for the REPL and for the automatic saves (before/after /trim, before a handoff).
             var sessions = new SessionManager(options.OutputRoot);
             await AnsiConsole.Status()
                 .Spinner(Spinner.Known.Dots)

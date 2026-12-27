@@ -25,25 +25,25 @@ public class ConversationHistory
         => PromptOffset + _messages.Count(IsPrompt);
 
     /// <summary>
-    /// Prompts (typed, loop-generated and checkpoint) that /compact has dropped from the front of
+    /// Prompts (typed, loop-generated and checkpoint) that /trim has dropped from the front of
     /// this history. Prompt numbers keep counting from here, so they never go backwards.
     /// </summary>
     public int PromptOffset { get; private set; }
 
-    /// <summary>Turns that /compact has dropped from the front of this history.</summary>
+    /// <summary>Turns that /trim has dropped from the front of this history.</summary>
     public int TurnOffset { get; private set; }
 
     /// <summary>
-    /// The id of the saved session holding this conversation as it was before its latest /compact, or null if
-    /// it was never compacted (or was compacted with nowhere to save). That session carries the pointer from
-    /// the compact before, so the saved sessions chain backwards. Nothing checks that the file still exists.
+    /// The id of the saved session holding this conversation as it was before its latest /trim, or null if
+    /// it was never trimmed (or was trimmed with nowhere to save). That session carries the pointer from
+    /// the trim before, so the saved sessions chain backwards. Nothing checks that the file still exists.
     /// </summary>
     public string? PreviousSessionId { get; set; }
 
     internal static bool IsPrompt(ChatMessage m)
         => m.Role == MessageRole.User && m.Content.OfType<TextBlock>().Any(b => b.Text.Length > 0);
 
-    /// <summary>Puts back the counts saved with a session (zero for a session never compacted).</summary>
+    /// <summary>Puts back the counts saved with a session (zero for a session never trimmed).</summary>
     public void RestoreOffsets(int prompts, int turns)
     {
         PromptOffset = Math.Max(prompts, 0);
@@ -74,7 +74,7 @@ public class ConversationHistory
 
     private int _countAtRecord = -1;
 
-    /// <summary>How many messages would be sent to a provider: the history less the local records (/compact, handoff, /status), which change nothing the provider counts.</summary>
+    /// <summary>How many messages would be sent to a provider: the history less the local records (/trim, handoff, /status), which change nothing the provider counts.</summary>
     private int SentCount => _messages.Count(m => !m.Kind.IsLocalRecord());
 
     /// <summary>
@@ -194,7 +194,7 @@ public class ConversationHistory
             _messages.RemoveRange(count, _messages.Count - count);
     }
 
-    /// <summary>Removes the first <paramref name="count"/> messages (the oldest), keeping prompt and turn numbering going. Used by /compact.</summary>
+    /// <summary>Removes the first <paramref name="count"/> messages (the oldest), keeping prompt and turn numbering going. Used by /trim.</summary>
     public void DropFirst(int count)
     {
         if (count <= 0) return;

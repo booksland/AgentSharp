@@ -848,7 +848,7 @@ public sealed class AgentSession
     /// <summary>
     /// The name a save is given when the user does not choose one: "{persona}-{kind}-{local date, 24-hour
     /// time and zone}", for example "ray-saved-2026-10-29_14-05-33-MDT". The persona is the one in charge
-    /// now (a custom system prompt is named after the persona the session was built with, like any other). <see cref="AutoSave"/> uses it too, with its own kinds ("compact-before", "handoff-donald").
+    /// now (a custom system prompt is named after the persona the session was built with, like any other). <see cref="AutoSave"/> uses it too, with its own kinds ("trim-before", "handoff-donald").
     /// </summary>
     public string SaveName(string kind) =>
         $"{SystemPromptBuilder.ResolveKey(_superPrompt)}-{kind}-{LocalTime.FileStamp(DateTimeOffset.Now)}";
@@ -865,7 +865,7 @@ public sealed class AgentSession
         if (Sessions is null) return null;
 
         var name = SaveName(kind);
-        // Names are only unique to the second. A second save within it must not overwrite the first (a compact's "before" file holds turns
+        // Names are only unique to the second. A second save within it must not overwrite the first (a trim's "before" file holds turns
         // no other file may have, and is a link in the chain): every automatic save is a new file.
         {
             var stamped = name;
@@ -896,9 +896,9 @@ public sealed class AgentSession
     }
 
     /// <summary>
-    /// /compact with the safety net: the conversation is saved, with a transcript, before anything is
-    /// dropped ("{persona}-compact-before-..."), and saved again, without a transcript, after it
-    /// ("{persona}-compact-after-..."), so the dropped turns are never lost. The shortened conversation points back
+    /// /trim with the safety net: the conversation is saved, with a transcript, before anything is
+    /// dropped ("{persona}-trim-before-..."), and saved again, without a transcript, after it
+    /// ("{persona}-trim-after-..."), so the dropped turns are never lost. The shortened conversation points back
     /// to the first of these (<see cref="ConversationHistory.PreviousSessionId"/>). If the first save fails nothing is
     /// dropped. If there is nothing to drop, that is found out first and nothing is saved. See
     /// <see cref="HistoryCompactor.Compact"/> for the arguments.
@@ -920,12 +920,12 @@ public sealed class AgentSession
         if (preview.TurnsDropped == 0)
             return new CompactOutcome(preview, null, null);
 
-        var before = AutoSave("compact-before", withTranscript: true);
+        var before = AutoSave("trim-before", withTranscript: true);
         if (before is { Saved: false })
             return new CompactOutcome(null, before, null);
 
         var result = HistoryCompactor.Compact(History, percent, dropOldest, before?.SessionId is { } savedId ? Sessions!.PathOf(savedId) : null);
-        var after = AutoSave("compact-after", withTranscript: false);
+        var after = AutoSave("trim-after", withTranscript: false);
         return new CompactOutcome(result, before, after);
     }
 
