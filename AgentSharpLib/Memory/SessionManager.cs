@@ -655,39 +655,43 @@ public class SessionManager
         if (!Directory.Exists(Root))
             return [];
 
-        var sessions = new List<SessionInfo>();
         var files = Directory.EnumerateDirectories(Root)
             .Select(session => Path.Combine(session, HistoryFolder))
             .Where(Directory.Exists)
-            .SelectMany(folder => Directory.GetFiles(folder, "*.json"));
-        foreach (var file in files)
-        {
-            try
-            {
-                var json = File.ReadAllText(file);
-                var session = JsonSerializer.Deserialize<SessionData>(json, JsonOptions);
-                if (session is not null)
-                {
-                    sessions.Add(new SessionInfo
-                    {
-                        Id = session.Id,
-                        CreatedAt = session.CreatedAt,
-                        MessageCount = session.MessageCount,
-                        PreviousSessionId = session.PreviousSessionId is { } link ? IdOf(link) : null,
-                        QuestionCount = CountQuestions(session),
-                        Tokens = session.ProviderTokens ?? session.CalibratedTokens ?? EstimateTokens(session),
-                        TokensCalibrated = session.ProviderTokens is null && session.CalibratedTokens is not null,
-                        TokensEstimated = session.ProviderTokens is null && session.CalibratedTokens is null
-                    });
-                }
-            }
-            catch
-            {
-                // Skip corrupt session files
-            }
-        }
+            .SelectMany(folder => Directory.GetFiles(folder, "*.json"))
+            .ToList();
+        // Read and parsed in parallel, since this runs at startup and there can be hundreds of files; kept in file order.
         // CreatedAt is stamped on every save, so this is newest-saved first.
-        return sessions.OrderByDescending(s => s.CreatedAt).ToList();
+        return files.AsParallel().AsOrdered()
+            .Select(ReadSessionInfo)
+            .OfType<SessionInfo>()
+            .ToList()
+            .OrderByDescending(s => s.CreatedAt)
+            .ToList();
+    }
+
+    /// <summary>What a session list shows of one saved session; null if the file cannot be read.</summary>
+    private static SessionInfo? ReadSessionInfo(string file)
+    {
+        try
+        {
+            var session = JsonSerializer.Deserialize<SessionData>(File.ReadAllText(file), JsonOptions);
+            return session is null ? null : new SessionInfo
+            {
+                Id = session.Id,
+                CreatedAt = session.CreatedAt,
+                MessageCount = session.MessageCount,
+                PreviousSessionId = session.PreviousSessionId is { } link ? IdOf(link) : null,
+                QuestionCount = CountQuestions(session),
+                Tokens = session.ProviderTokens ?? session.CalibratedTokens ?? EstimateTokens(session),
+                TokensCalibrated = session.ProviderTokens is null && session.CalibratedTokens is not null,
+                TokensEstimated = session.ProviderTokens is null && session.CalibratedTokens is null
+            };
+        }
+        catch
+        {
+            return null; // Skip corrupt session files
+        }
     }
 
     /// <summary>

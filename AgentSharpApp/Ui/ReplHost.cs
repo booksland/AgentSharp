@@ -39,9 +39,6 @@ public class ReplHost
     /// </summary>
     public async Task RunAsync(CancellationToken ct = default)
     {
-        PrintWelcome();
-        PrintSessionChains(StartupSessionLimit);
-
         Console.CancelKeyPress += OnCancelKeyPress;
 
         // Windows shutdown, restart, logoff and console-window close arrive as SIGTERM/SIGHUP.
@@ -54,7 +51,12 @@ public class ReplHost
         if (Debugger.IsAttached)
             _ = DebugAutosaveLoopAsync(debugAutosaveCts.Token);
 
-        await CheckWebSearchAsync(ct);
+        // The web search check runs while the banner and recent sessions are read and printed, so startup waits for the slower of the two.
+        await CheckWebSearchAsync(ct, () =>
+        {
+            PrintWelcome();
+            PrintSessionChains(StartupSessionLimit);
+        });
 
         while (!ct.IsCancellationRequested)
         {
@@ -109,16 +111,25 @@ public class ReplHost
         AnsiConsole.MarkupLine("[dim]Goodbye![/]");
     }
 
-    // Warns before the first prompt of a conversation if web_search cannot work; silent otherwise.
-    private async Task CheckWebSearchAsync(CancellationToken ct)
+    // Warns before the first prompt of a conversation if web_search cannot work; silent otherwise. The check starts first and
+    // runs while <paramref name="meanwhile"/> does, so only what is left of it is waited for.
+    private async Task CheckWebSearchAsync(CancellationToken ct, Action? meanwhile = null)
     {
-        if (_session.Tools.Get("web_search") is null) return;
-        var bar = new ToolInputStatusLine(Console.Write, () => Console.WindowWidth, () => Console.CursorLeft == 0);
-        if (!Console.IsOutputRedirected) bar.StartTimed("Checking web search", WebSearchTool.CheckTimeout);
-        string? problem;
+        if (_session.Tools.Get("web_search") is null)
+        {
+            meanwhile?.Invoke();
+            return;
+        }
         using var skip = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        // Task.Run, so that nothing in the request's synchronous start holds up what runs meanwhile.
+        var check = Task.Run(() => WebSearchTool.CheckSearchAsync(skip.Token), skip.Token);
+        meanwhile?.Invoke();
+
+        var bar = new ToolInputStatusLine(Console.Write, () => Console.WindowWidth, () => Console.CursorLeft == 0);
+        if (!Console.IsOutputRedirected && !check.IsCompleted) bar.StartTimed("Checking web search", WebSearchTool.CheckTimeout);
+        string? problem;
         _turnCts = skip; // so Ctrl+C skips the check instead of closing the app
-        try { problem = await WebSearchTool.CheckSearchAsync(skip.Token); }
+        try { problem = await check; }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             bar.Stop();
