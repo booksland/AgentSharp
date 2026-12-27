@@ -58,9 +58,7 @@ public class ReplHost
 
         while (!ct.IsCancellationRequested)
         {
-            // Past 95% the warning precedes every prompt, not just the turn that crossed it.
-            if (_session.Loop.ContextWarningForPrompt() is { } contextWarning)
-                AnsiConsole.MarkupLine($"\n[yellow]{Markup.Escape(contextWarning)}[/]");
+            WriteContextWarning();
             AnsiConsole.WriteLine();
             var input = ReadMultiLineInput(_inputHistory);
 
@@ -141,13 +139,21 @@ public class ReplHost
     /// recorded in the history. Returns false if the turn was interrupted or failed.
     /// </summary>
     /// <summary>Run a /call, interruptible like a turn. Control is back with the caller afterwards whatever happens; an interrupted call leaves no half-written turn behind.</summary>
-    private async Task RunCallAsync(CallRequest request, string typedCommand, CancellationToken ct)
+    private async Task<bool> RunCallAsync(string? argument, CancellationToken ct)
     {
+        // /call <persona list> <prompt>: each listed persona (or group) answers the prompt, independently and at the same time; control stays with this one.
+        if (!CallRequest.TryParse(argument, PersonaRegistry.Current, out var request, out var callError))
+        {
+            if (callError is not null) AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(callError)}");
+            else AnsiConsole.MarkupLine("[yellow]Usage:[/] /call [[--noparallel]] <persona> [[<persona> ...]] <prompt> (personas are nicknames or aliases; the prompt is everything after the last one). Groups: " + Markup.Escape(string.Join(", ", PersonaGroups.Names)));
+            return false;
+        }
         _turnCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var historyCountBeforeCall = _session.History.Count;
         try
         {
-            await _session.CallWithToolAsync(request.Personas, request.Prompt, _turnCts.Token, request.Parallel, request.Isolation, request.Referral, request.Ordered, typedCommand);
+            await _session.CallWithToolAsync(request!.Personas, request.Prompt, _turnCts.Token, request.Parallel, request.Isolation, request.Referral, request.Ordered, "/call " + argument);
+            return true;
         }
         catch (OperationCanceledException)
         {
@@ -172,6 +178,39 @@ public class ReplHost
             _turnCts = null;
             completedCts.Dispose();
         }
+        return false;
+    }
+
+    /// <summary>
+    /// /repeat [n] &lt;string&gt;: each run is shown after its own numbered prompt and dispatched as a typed line is.
+    /// </summary>
+    private async Task RunRepeatAsync(string? argument, CancellationToken ct)
+    {
+        if (!RepeatRequest.TryParse(argument, out var repeat, out var error))
+        {
+            AnsiConsole.MarkupLine(error is null
+                ? $"[yellow]Usage:[/] {Markup.Escape(RepeatRequest.Usage)}"
+                : $"[red]Error:[/] {Markup.Escape(error)}");
+            return;
+        }
+        var done = await repeat!.RunAsync(async line =>
+        {
+            if (ct.IsCancellationRequested) return false;
+            WriteContextWarning();
+            AnsiConsole.WriteLine();
+            WritePromptPrefix();
+            Console.WriteLine(line);
+            var input = CommandLineParser.ExpandAlias(line);
+            var command = CommandParser.Parse(input);
+            return command.Type switch
+            {
+                CommandType.None => await RunTurnAsync(input, ct),
+                CommandType.Call => await RunCallAsync(command.Argument, ct),
+                _ => throw new InvalidOperationException($"/repeat cannot run '{line}'.")
+            };
+        });
+        if (done < repeat.Times)
+            AnsiConsole.MarkupLine($"[yellow]Repeat stopped: {done} of {repeat.Times} completed.[/]");
     }
 
     /// <summary>!command: run the command in a new pwsh session on the user's own console. Nothing is sent to the model or recorded in the history.</summary>
@@ -670,14 +709,11 @@ public class ReplHost
                 break;
 
             case CommandType.Call:
-                // /call <persona list> <prompt>: each listed persona (or group) answers the prompt, independently and at the same time; control stays with this one.
-                if (!CallRequest.TryParse(command.Argument, PersonaRegistry.Current, out var callRequest, out var callError))
-                {
-                    if (callError is not null) { AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(callError)}"); break; }
-                    AnsiConsole.MarkupLine("[yellow]Usage:[/] /call [[--noparallel]] <persona> [[<persona> ...]] <prompt> (personas are nicknames or aliases; the prompt is everything after the last one). Groups: " + Markup.Escape(string.Join(", ", PersonaGroups.Names)));
-                    break;
-                }
-                await RunCallAsync(callRequest!, "/call " + command.Argument, ct);
+                await RunCallAsync(command.Argument, ct);
+                break;
+
+            case CommandType.Repeat:
+                await RunRepeatAsync(command.Argument, ct);
                 break;
 
             case CommandType.Personas:
@@ -1273,6 +1309,7 @@ public class ReplHost
             .AddRow("/abort", "(also /exit --abort) Quit at once without the save /exit does: no checkpoint, session or .docx transcript (anything saved earlier stays)")
             .AddRow("/call [[--delegate [[N]]]] [[--depth M]] [[--assess|--handback]] | [[--follow [[N]]]] | [[--noreferral]]  [[--noparallel]] [[--nohistory]] [[--nomemory]] [[--nofiles]] [[--blind]] <personas> <prompt>", $"Put the prompt to each listed Pando Intellectual (nicknames, aliases or groups) at the same time, each starting from the conversation as it is now and independent of the others; at most {AgentSession.MaxParallelCalls} answer at a time. Each prompt and answer is recorded in the history and control returns to the caller. --noparallel runs them one after another (for testing). --nohistory starts them with no conversation history (only the prompt), --nomemory with no memory (shared or their own, and no remember tool); --nofiles leaves the listing of the local files in the working folder out of their system prompt; the three are independent and --blind is all three. When one says the prompt is not its own and names another (the refer tool), by default it calls that one itself and assesses the answer (--delegate [[N]], total 16; --depth M, default 2; --handback hands the answer back as it is); --follow [[N]] has you call the referred ones after everyone has answered (total 16); --noreferral only shows the referral. The three are exclusive. The model's call tool is limited to Connie")
             .AddRow("  /call groups", Markup.Escape(PersonaGroups.Summary) + ". The location groups follow the time zone each superprompt states; a group leaves out the caller")
+            .AddRow("/repeat [[n]] <prompt | /call ...>", "Run the prompt or /call command n times (default 2; at most 25, or what --max-repeat says), one after another, each shown and recorded as if typed; Ctrl+C or a failed run stops the rest. No other command can be repeated yet")
             .AddRow("/return [[reason]]", "Hand the conversation back to the Pando Intellectual that handed it over (the same history continues); shows the handoff stack. The stack is saved with /save and restored by /load")
             .AddRow("/save [[id]] [[--tools]] [[--thinking|--no-thinking]] [[--chain]] [[--memory]]", "Send a \"Checkpoint (/save)\" prompt, wait for the reply, then save the conversation (and a .docx transcript; without an id it is named <persona>-saved-<time>; the flags shape the transcript only)")
             .AddRow("/load, /resume <id|n>", "Continue a saved conversation, by id or by its number in the last /sessions list (sends a \"Resumed (/load)\" prompt and shows the reply)")
@@ -1304,6 +1341,16 @@ public class ReplHost
         console.Write(diagnostics);
     }
 
+    /// <summary>Past 95% the warning precedes every prompt, not just the turn that crossed it.</summary>
+    private void WriteContextWarning()
+    {
+        if (_session.Loop.ContextWarningForPrompt() is { } contextWarning)
+            AnsiConsole.MarkupLine($"\n[yellow]{Markup.Escape(contextWarning)}[/]");
+    }
+
+    private void WritePromptPrefix() =>
+        AnsiConsole.Markup($"[bold blue]{Markup.Escape(PromptPrefix(_session.History.QuestionCount + 1, _session.SuperPrompt, _session.PromptDepth))}[/] ");
+
     /// <summary>
     /// Read user input with multiline support.
     /// Alt+Enter inserts a newline, Enter submits.
@@ -1316,7 +1363,7 @@ public class ReplHost
         var lines = new List<string>();
         var current = new System.Text.StringBuilder();
         // Built per prompt: /clear <persona>, a handoff and /return can all switch the agent mid-session.
-        AnsiConsole.Markup($"[bold blue]{Markup.Escape(PromptPrefix(_session.History.QuestionCount + 1, _session.SuperPrompt, _session.PromptDepth))}[/] ");
+        WritePromptPrefix();
 
         // historyIndex == history.Count means "not currently navigating history"
         // (i.e. showing the user's own in-progress draft).

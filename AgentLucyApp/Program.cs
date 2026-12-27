@@ -113,20 +113,7 @@ var lastSavedCount = -1;
 await CheckWebSearchAsync();
 while (running)
 {
-    // Past 95% the warning precedes every prompt, not just the turn that crossed it.
-    if (lucy.Loop.ContextWarningForPrompt() is { } contextWarning)
-    {
-        Console.ForegroundColor = ConsoleColor.Yellow;
-        Console.WriteLine($"\n{contextWarning}");
-        Console.ResetColor();
-    }
-
-    Console.ForegroundColor = ConsoleColor.Magenta;
-    // Numbered like the Q&A pairs in a transcript, e.g. "21 Lucy Pando> ".
-    // Resolved per prompt, not once at startup: the model can hand the conversation to another persona.
-    Console.Write($"\n{lucy.History.QuestionCount + 1} {SystemPromptBuilder.ResolveAgentName(lucy.SuperPrompt)}{new string('>', lucy.PromptDepth)} ");
-    Console.ResetColor();
-
+    WritePrompt();
     var input = ReadInput();
     if (input is null)
         break; // end of input
@@ -221,21 +208,10 @@ while (running)
                     await RunTurnAsync(handoffParts[1]);
                 break;
             case "/call":
-                // /call <persona list> <prompt>: each listed persona (or group) answers the prompt, independently and at the same time; control stays with this one.
-                if (!CallRequest.TryParse(argument, PersonaRegistry.Current, out var callRequest, out var callError))
-                {
-                    if (callError is not null) { Console.WriteLine($"Error: {callError}"); break; }
-                    Console.WriteLine($"Usage: /call [--noparallel] <persona> [<persona> ...] <prompt> (personas are nicknames or aliases; the prompt is everything after the last one). Groups: {string.Join(", ", PersonaGroups.Names)}");
-                    break;
-                }
-                try
-                {
-                    await lucy.CallWithToolAsync(callRequest!.Personas, callRequest.Prompt, parallel: callRequest.Parallel, isolation: callRequest.Isolation, referral: callRequest.Referral, ordered: callRequest.Ordered, typedCommand: "/call " + argument);
-                }
-                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or HttpRequestException)
-                {
-                    Console.WriteLine(ex.Message);
-                }
+                await RunCallAsync(argument);
+                break;
+            case "/repeat":
+                await RunRepeatAsync(argument);
                 break;
             case "/return":
                 // Hand the conversation back to the persona that handed it over: /return [reason].
@@ -425,6 +401,86 @@ while (running)
 // Flush whichever trace exporter ended up active (console, or Jaeger via /jaeger).
 AgentTelemetry.Shutdown();
 return 0;
+
+// The context warning (past 95% it precedes every prompt, not just the turn that crossed it), then the prompt itself.
+void WritePrompt()
+{
+    if (lucy.Loop.ContextWarningForPrompt() is { } contextWarning)
+    {
+        Console.ForegroundColor = ConsoleColor.Yellow;
+        Console.WriteLine($"\n{contextWarning}");
+        Console.ResetColor();
+    }
+
+    Console.ForegroundColor = ConsoleColor.Magenta;
+    // Numbered like the Q&A pairs in a transcript, e.g. "21 Lucy Pando> ".
+    // Resolved per prompt, not once at startup: the model can hand the conversation to another persona.
+    Console.Write($"\n{lucy.History.QuestionCount + 1} {SystemPromptBuilder.ResolveAgentName(lucy.SuperPrompt)}{new string('>', lucy.PromptDepth)} ");
+    Console.ResetColor();
+}
+
+// /call <persona list> <prompt>: each listed persona (or group) answers the prompt, independently and at the same time; control stays with this one.
+// Ctrl+C cancels the call, not the app. Returns false if it did not run to the end.
+async Task<bool> RunCallAsync(string? argument)
+{
+    if (!CallRequest.TryParse(argument, PersonaRegistry.Current, out var request, out var callError))
+    {
+        Console.WriteLine(callError is not null
+            ? $"Error: {callError}"
+            : $"Usage: /call [--noparallel] <persona> [<persona> ...] <prompt> (personas are nicknames or aliases; the prompt is everything after the last one). Groups: {string.Join(", ", PersonaGroups.Names)}");
+        return false;
+    }
+    var historyBeforeCall = lucy.History.Count;
+    turnCts = new CancellationTokenSource();
+    try
+    {
+        await lucy.CallWithToolAsync(request!.Personas, request.Prompt, turnCts.Token, parallel: request.Parallel, isolation: request.Isolation, referral: request.Referral, ordered: request.Ordered, typedCommand: "/call " + argument);
+        return true;
+    }
+    catch (OperationCanceledException)
+    {
+        // Drop the interrupted call so no half-written turn is left behind.
+        lucy.History.TruncateTo(historyBeforeCall);
+        Console.WriteLine("\nCall interrupted (Ctrl+C). Control is back with the caller.");
+        return false;
+    }
+    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or HttpRequestException)
+    {
+        Console.WriteLine(ex.Message);
+        return false;
+    }
+    finally
+    {
+        turnCts.Dispose();
+        turnCts = null;
+    }
+}
+
+// /repeat [n] <string>: each run is shown after its own numbered prompt and dispatched as a typed line is.
+async Task RunRepeatAsync(string? argument)
+{
+    if (!RepeatRequest.TryParse(argument, out var repeat, out var error))
+    {
+        Console.WriteLine(error ?? $"Usage: {RepeatRequest.Usage}");
+        return;
+    }
+    var done = await repeat!.RunAsync(async line =>
+    {
+        WritePrompt();
+        Console.WriteLine(line);
+        var input = CommandLineParser.ExpandAlias(line);
+        if (!input.StartsWith('/'))
+            return await RunTurnAsync(input);
+        var parts = input.Split((char[]?)null, 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return parts[0].ToLowerInvariant() switch
+        {
+            "/call" => await RunCallAsync(parts.Length > 1 ? parts[1] : null),
+            _ => throw new InvalidOperationException($"/repeat cannot run '{line}'.")
+        };
+    });
+    if (done < repeat.Times)
+        Console.WriteLine($"Repeat stopped: {done} of {repeat.Times} completed.");
+}
 
 // Warns before the first prompt of a conversation if web_search cannot work; silent otherwise.
 async Task CheckWebSearchAsync()
@@ -792,6 +848,8 @@ static void PrintHelp(string agentName)
                                             A persona that says the prompt is not its own (refer tool) calls the one it names itself by default (--delegate [N], 16 in all;
                                             --depth M; --handback), or you do after everyone answered (--follow [N], 16), or nothing happens (--noreferral).
                                             Groups: {PersonaGroups.Summary}
+          /repeat [n] <prompt | /call ...>  Run the prompt or /call command n times (default 2; at most 25, or what --max-repeat says), one after another,
+                                            each shown and recorded as if typed; Ctrl+C or a failed run stops the rest. No other command can be repeated yet
           /handoff <persona> [prompt]       Hand this conversation, with its history, to another persona, then submit the optional prompt to it
           /return [reason]                  Hand it back to the persona that handed it over (the stack is saved with /save)
           /trim -N | +N | N              Drop the oldest turns making up at least N% of the estimated tokens (-N), or keep the most recent turns making up at least N% (+N or N)

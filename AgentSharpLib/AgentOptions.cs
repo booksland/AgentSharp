@@ -37,6 +37,10 @@ public class AgentOptions
     /// Null means "use the default", <see cref="CallReferral.DefaultMaxTotal"/> (1000).</summary>
     public int? MaxReferralCalls { get; set; }
 
+    /// <summary>The most times one <c>/repeat</c> may run its line.
+    /// Null means "use the default", <see cref="RepeatRequest.DefaultMaxTimes"/> (25).</summary>
+    public int? MaxRepeat { get; set; }
+
     /// <summary>Directory to treat as the project root: where relative tool paths
     /// (write_file, read_file, run_shell, ...) resolve, and what ProjectContext scans.
     /// Null means "use the process's actual current directory" -- the default, and

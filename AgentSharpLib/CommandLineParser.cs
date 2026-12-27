@@ -36,6 +36,7 @@ public static class CommandLineParser
         ("--max-tokens <n>", "Max output tokens per request (default: 128000; lower this for small-context local models)"),
         ("--max-iterations <n>", "Max LLM/tool round-trips per turn (default: 100)"),
         ("--max-referral-calls <n>", "Hard maximum for N in /call --delegate N and --follow N (default: 1000)"),
+        ("--max-repeat <n>", "Most times /repeat may run a prompt or command (default: 25)"),
         ("--dir <path>", "Project directory to run in (default: current directory)"),
         ("--output-root <path>", "Folder that session folders are created in (default: c:\\Pando on Windows, ~/Pando elsewhere)"),
         ("--Superprompt <name>", superPromptHelp),
@@ -65,6 +66,7 @@ public static class CommandLineParser
         ("/personas [n] [filter]", "List the Pando Intellectuals, or those whose name, nickname, alias or superprompt contains the filter; n for the first n"),
         ("/handoff <persona> [prompt]", "Hand the conversation, with its history, to another Pando Intellectual"),
         ("/call [--noparallel] <personas> <prompt>", $"Put the prompt to each listed Pando Intellectual (nicknames, aliases or groups: {PersonaGroups.Summary}) at the same time, each starting from the conversation as it is now and independent of the others; control returns to the caller. --noparallel runs them one after another"),
+        ("/repeat [n] <prompt | /call ...>", "Run the prompt or /call command n times (default 2, at most 25 unless --max-repeat says otherwise), one after another, as if typed each time"),
         ("/return [reason]", "Hand it back to the Pando Intellectual that handed it over"),
         ("/trim -N | +N | N", "Drop the oldest turns (-N drops N%, +N keeps N%)"),
         ("/save [id]", "Save the session"),
@@ -101,6 +103,7 @@ public static class CommandLineParser
         ("AGENT_MAX_TOKENS", "Max output tokens per request (default: 128000)"),
         ("AGENT_MAX_ITERATIONS", "Max LLM/tool round-trips per turn (default: 100)"),
         ("AGENT_MAX_REFERRAL_CALLS", "Hard maximum for N in /call --delegate N and --follow N (default: 1000)"),
+        ("AGENT_MAX_REPEAT", "Most times /repeat may run a prompt or command (default: 25)"),
         ("AGENT_OUTPUT_ROOT", "Folder that session folders are created in (default: c:\\Pando on Windows, ~/Pando elsewhere)"),
         ("AGENT_BASE_URL", "Custom API base URL"),
         ("AGENT_ENABLE_OTEL", "Emit OpenTelemetry traces via the console exporter (default: off)"),
@@ -132,6 +135,7 @@ public static class CommandLineParser
             ["--max-tokens"] = (o, v) => { if (TryParseInt(v, out var n)) o.MaxTokens = n; },
             ["--max-iterations"] = (o, v) => { if (TryParseInt(v, out var n)) o.MaxIterations = n; },
             ["--max-referral-calls"] = (o, v) => { if (TryParseInt(v, out var n) && n >= 1) o.MaxReferralCalls = n; },
+            ["--max-repeat"] = (o, v) => { if (TryParseInt(v, out var n) && n >= 1) o.MaxRepeat = n; },
             ["--dir"] = (o, v) => o.WorkingDirectory = v,
             ["--output-root"] = (o, v) => o.OutputRoot = v,
             ["--superprompt"] = (o, v) => o.SuperPrompt = v,
@@ -157,6 +161,8 @@ public static class CommandLineParser
             options.MaxIterations = envMaxIterations;
         if (TryParseInt(getEnv("AGENT_MAX_REFERRAL_CALLS"), out var envMaxReferralCalls) && envMaxReferralCalls >= 1)
             options.MaxReferralCalls = envMaxReferralCalls;
+        if (TryParseInt(getEnv("AGENT_MAX_REPEAT"), out var envMaxRepeat) && envMaxRepeat >= 1)
+            options.MaxRepeat = envMaxRepeat;
 
         options.OutputRoot = getEnv("AGENT_OUTPUT_ROOT") is { Length: > 0 } outputRoot ? outputRoot : options.OutputRoot;
 
