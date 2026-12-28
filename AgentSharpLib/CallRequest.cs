@@ -7,7 +7,7 @@ public sealed record CallResult(string Persona, string Reply);
 
 /// <summary>
 /// What a call's targets are kept from. <see cref="NoHistory"/>: they start with no conversation history, only the prompt. <see cref="NoMemory"/>: their system
-/// prompt carries no memory (shared or their own) and they cannot use the remember tool. <see cref="NoFiles"/>: their system prompt has no listing of the local files in the working folder. The three are independent; <c>--blind</c> is all three.
+/// prompt carries none of the earlier memory (shared or their own); they can still save new memories with the remember tool. <see cref="NoFiles"/>: their system prompt has no listing of the local files in the working folder. The three are independent; <c>--blind</c> is all three.
 /// A restriction marked "First" (<c>--nohistory_first</c>, <c>--nomemory_first</c>, <c>--nofiles_first</c>, or <c>--blind_first</c> for all three) applies only to a persona that has
 /// not yet answered anything in the conversation.
 /// </summary>
@@ -147,7 +147,7 @@ public sealed record CallRequest(IReadOnlyList<string> Personas, string Prompt, 
     /// <summary>The option that starts the targets with no history (only the prompt).</summary>
     public const string NoHistory = "--nohistory";
 
-    /// <summary>The option that gives the targets no memory.</summary>
+    /// <summary>The option that keeps the earlier memories from the targets; they can still save new ones.</summary>
     public const string NoMemory = "--nomemory";
 
     /// <summary>The option that leaves the listing of the local files in the working folder out of the targets' system prompt (independent of the other two; <c>--blind</c> includes it).</summary>

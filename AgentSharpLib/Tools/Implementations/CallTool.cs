@@ -74,7 +74,7 @@ public sealed class CallTool : ToolBase
             parallel = new { type = "boolean", description = "Optional, default true: they answer at the same time. false runs them one after another (each still independent); for testing" },
             ordered = new { type = "boolean", description = "Optional, default false: show their answers on the screen in the order given, instead of whoever has something to show first" },
             nohistory = new { type = "boolean", description = "Optional, default false: true gives each of them no conversation history, only the prompt" },
-            nomemory = new { type = "boolean", description = "Optional, default false: true gives each of them no memory (neither the shared memory nor their own, and no remember tool)" },
+            nomemory = new { type = "boolean", description = "Optional, default false: true keeps every earlier memory (shared and their own) from each of them; they can still save new ones" },
             referral = new { type = "string", @enum = new[] { "delegate", "follow", "none" }, description = "Optional, default delegate: what happens when one of them says the prompt is not theirs and names another. delegate: they call that one themselves; follow: you call it after they have all answered; none: nothing is called" },
             limit = new { type = "integer", description = "Optional: the most calls referrals may cause in the whole call (default 16)" },
             depth = new { type = "integer", description = "Optional, delegate only, default 2, at most 5: the longest chain of delegations" },

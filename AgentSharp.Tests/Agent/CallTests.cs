@@ -655,7 +655,7 @@ public class CallTests
             var ray = llm.From("Ray").Single();
             Assert.DoesNotContain("SECRET-MEMORY", ray.SystemPrompt);
             Assert.Contains("SECRET-EARLIER", AllText(ray));                          // the history is still there
-            Assert.DoesNotContain(ray.Tools!, t => t.Name == "remember");
+            Assert.Contains(ray.Tools!, t => t.Name == "remember");   // earlier memory is kept from it, saving is not
             Assert.Contains("SECRET-MEMORY", llm.From("Donald").Single().SystemPrompt);   // an ordinary call still has it
         }
         finally

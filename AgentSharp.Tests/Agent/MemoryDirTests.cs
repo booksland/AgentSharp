@@ -49,6 +49,23 @@ public class MemoryDirTests : IDisposable
     }
 
     [Fact]
+    public async Task APersonasFile_IsCreatedWhenItAnswers_EvenWhenItIsKeptFromEarlierMemory()
+    {
+        var llm = new FakeStreamingLlmClient().Enqueue(new TextDelta("a"), new StreamDone("end_turn")).Enqueue(new TextDelta("b"), new StreamDone("end_turn"));
+        var session = await new AgentBuilder().WithLlmClient(llm).WithoutProjectScan().WithSuperPrompt("andy")
+            .WithSessionManager(new SessionManager(Path.Combine(_root, "out"))).BuildAsync();
+
+        await session.CallWithToolAsync(["ray"], "one");
+        await session.CallWithToolAsync(["donald"], "two", isolation: new CallIsolation(NoMemory: true));
+
+        var folder = session.SessionFolder!;
+        Assert.True(File.Exists(Shared(folder)));
+        Assert.True(File.Exists(Own(folder, "andy")));      // the one calling
+        Assert.True(File.Exists(Own(folder, "ray")));       // at the session level, though its work is under andy
+        Assert.True(File.Exists(Own(folder, "donald")));     // it cannot read earlier memory, but can save
+    }
+
+    [Fact]
     public async Task ALoadedSession_ReusesItsMemory_AsACopyInTheNextVersion()
     {
         var session = await Build(null);

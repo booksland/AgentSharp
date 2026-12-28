@@ -140,6 +140,7 @@ public sealed class AgentSession
         // The persona in charge works in its folder beneath the session's.
         var outputFolder = _useCustomSystemPrompt ? null : CreateOutputFolder(PersonaFolder(SystemPromptBuilder.ResolveId(_superPrompt)));
         EnsureSessionMemory();
+        if (!_useCustomSystemPrompt) EnsureSessionMemory(SystemPromptBuilder.ResolveId(_superPrompt));
         using var workingFolder = ToolWorkingDirectory.Use(outputFolder, editsProject: true);
         var subAgents = SubAgentLog.Begin();
         try
@@ -246,6 +247,7 @@ public sealed class AgentSession
         if (Memory is not null && SessionMemoryInUse && state?.SessionFolder is not null)
         {
             EnsureSessionMemory();
+            if (!_useCustomSystemPrompt) EnsureSessionMemory(SystemPromptBuilder.ResolveId(_superPrompt));
             Output.Info($"Memory: from {SessionFolder}");
         }
         if (state?.Approvals is { } approvals) Approval.Restore(approvals);
@@ -285,14 +287,15 @@ public sealed class AgentSession
 
     private const string SessionMemory = "memory";
 
-    // The session's shared memory is there from the start of the conversation; a persona's appears when it first remembers something.
-    private void EnsureSessionMemory()
+    // The session's shared memory is there from the start of the conversation, and a persona's from when it first takes part.
+    private void EnsureSessionMemory(string? persona = null)
     {
         if (Memory is null || !SessionMemoryInUse) return;
-        try { Memory.EnsureExists(); }
+        var target = Memory.ForPersona(persona);
+        try { target.EnsureExists(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Output.Warning($"Could not create the memory file {Memory.FilePath}: {ex.Message}");
+            Output.Warning($"Could not create the memory file {target.FilePath}: {ex.Message}");
         }
     }
 
@@ -448,12 +451,11 @@ public sealed class AgentSession
     /// limit, <see cref="AgentOrchestrator.DefaultMaxConcurrentSubAgents"/>, so the two are always the same number.</summary>
     public const int MaxParallelCalls = AgentOrchestrator.DefaultMaxConcurrentSubAgents;
 
-    /// <summary>What a called persona may not use: handing off and calling (it only answers, or refers), and with no memory, remembering. They are
+    /// <summary>What a called persona may not use: handing off and calling (it only answers, or refers). They are
     /// not in its tool list; if it asks for one anyway it is told why.</summary>
-    private static IReadOnlyDictionary<string, string> CalledPersonaDenials(CallIsolation isolation)
+    private static IReadOnlyDictionary<string, string> CalledPersonaDenials()
     {
         var denied = new Dictionary<string, string> { ["handoff"] = HandoffQueue.CalledMessage, ["call"] = HandoffQueue.CalledMessage };
-        if (isolation.NoMemory) denied["remember"] = "The remember tool is not available in this call: it has no memory.";
         return denied;
     }
 
@@ -529,6 +531,7 @@ public sealed class AgentSession
             // any later /save. The targets do not start from them: they copy the history as it was before, so none sees the command line.
             var copyCount = History.Count;
             EnsureSessionMemory();
+            EnsureSessionMemory(issuer);
             // Who has answered before this call, for the "_first" options: decided once, so everyone in the call is judged on the same conversation.
             var answeredBefore = Transcripts.ConversationTranscript.ContributorIds(History, issuer)
                 .Where(c => c.Responses > 0).Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -688,6 +691,7 @@ public sealed class AgentSession
                 var own = main.Copy(startCount, extraPrompts: numbering + commandPrompts);
                 // A persona that has answered before is not held to the restrictions meant for a first answer.
                 var kept = isolation.For(answeredBefore.Contains(key));
+                EnsureSessionMemory(key);
                 if (kept.NoHistory)
                 {
                     // No history: nothing of the conversation, only the prompt. The numbering still goes on from where it is, so the transcript stays consistent.
@@ -727,7 +731,7 @@ public sealed class AgentSession
                     loopTools.Register(new ReferTool(() => PersonaRegistry.Current, key, callerKey, (r, tct) => HandleReferralAsync(r)));
                 }
                 var loop = new AgentLoop(Llm, loopTools, Approval, systemPrompt, own, MaxTokens, MaxIterations, output, Usage,
-                    toolScope: new ToolScope { Persona = key, Denied = CalledPersonaDenials(kept) }, identityReminder: IdentityReminderFor(key))
+                    toolScope: new ToolScope { Persona = key, Denied = CalledPersonaDenials() }, identityReminder: IdentityReminderFor(key))
                 {
                     Identity = new AgentIdentity(SubAgent.NewId(), name, name)   // a sub-agent in its own right: tool lines and approval prompts show "name #id"
                 };

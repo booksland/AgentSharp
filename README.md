@@ -177,12 +177,13 @@ c:\Pando\andy-session-...-v0.1\
   ray\memory\MEMORY.md      Ray's own, whether Ray is in charge or was called
 ```
 
-A new session, including after `/clear`, starts with none. The shared file is created when the conversation starts; a persona's appears when it
-first remembers something. `/load` copies the session folder into its next version, memory included, so the loaded version stays as it was.
+A new session, including after `/clear`, starts with none. The shared file is created when the conversation starts, and a persona's when it first answers with memory. `/load` copies the session folder into its next version, memory included, so the loaded version stays as it was.
 
 `--memory-dir <folder>` (or `AGENT_MEMORY_DIR`, or `memory_dir` in `config.json`) keeps memory in that folder instead, as `MEMORY.md` and
 `MEMORY.<id>.md`, shared by every session that uses it; `--memory-dir .` is the working directory. `--memory-dir pando` is the default.
 `/status` shows the files in use.
+
+In a `/call`, `--nomemory` keeps the earlier memories out of a persona's system prompt; it can still save new ones with `remember`.
 
 ### When the system prompt is loaded
 
