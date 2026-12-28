@@ -83,6 +83,7 @@ public sealed class CallTool : ToolBase
             blind = new { type = "boolean", description = "Optional, default false: true is nohistory, nomemory and nofiles together; use it for a poll where nobody should know what the others or earlier rounds said" },
             nohistory_first = new { type = "boolean", description = "Optional, default false: nohistory, but only for a Pando Intellectual that has not yet answered anything in this conversation" },
             nomemory_first = new { type = "boolean", description = "Optional, default false: nomemory, but only for one that has not yet answered" },
+            nofiles_first = new { type = "boolean", description = "Optional, default false: nofiles, but only for one that has not yet answered" },
             blind_first = new { type = "boolean", description = "Optional, default false: blind, but only for one that has not yet answered" }
         },
         required = new[] { "personas", "prompt" }
@@ -127,7 +128,7 @@ public sealed class CallTool : ToolBase
         var parallel = parallelOk;
         bool Flag(string name) => input.TryGetProperty(name, out var f) && f.ValueKind == JsonValueKind.True;
         var isolation = new CallIsolation(Flag("nohistory") || Flag("blind"), Flag("nomemory") || Flag("blind"), Flag("nofiles") || Flag("blind"));
-        var firstOnly = new CallIsolation(Flag("nohistory_first") || Flag("blind_first"), Flag("nomemory_first") || Flag("blind_first"), Flag("blind_first"));
+        var firstOnly = new CallIsolation(Flag("nohistory_first") || Flag("blind_first"), Flag("nomemory_first") || Flag("blind_first"), Flag("nofiles_first") || Flag("blind_first"));
         isolation = CallIsolation.Combine(isolation, firstOnly);
         if (keys.Count == 0)
             return Task.FromResult(ToolResult.Error("That group has no Pando Intellectual to call."));

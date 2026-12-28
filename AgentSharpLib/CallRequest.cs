@@ -8,7 +8,7 @@ public sealed record CallResult(string Persona, string Reply);
 /// <summary>
 /// What a call's targets are kept from. <see cref="NoHistory"/>: they start with no conversation history, only the prompt. <see cref="NoMemory"/>: their system
 /// prompt carries no memory (shared or their own) and they cannot use the remember tool. <see cref="NoFiles"/>: their system prompt has no listing of the local files in the working folder. The three are independent; <c>--blind</c> is all three.
-/// A restriction marked "First" (<c>--nohistory-first</c>, <c>--nomemory-first</c>, <c>--blind-first</c>) applies only to a persona that has
+/// A restriction marked "First" (<c>--nohistory_first</c>, <c>--nomemory_first</c>, <c>--nofiles_first</c>, or <c>--blind_first</c> for all three) applies only to a persona that has
 /// not yet answered anything in the conversation.
 /// </summary>
 public readonly record struct CallIsolation(bool NoHistory = false, bool NoMemory = false, bool NoFiles = false,
@@ -16,7 +16,8 @@ public readonly record struct CallIsolation(bool NoHistory = false, bool NoMemor
 {
     public bool Blind => NoHistory && NoMemory && NoFiles;
 
-    /// <summary>What was asked for every time, together with what was asked for a first answer only; where both ask, every time wins.</summary>
+    /// <summary>What was asked for every time, together with what was asked for a first answer only; where both ask, every time wins. For the call tool, whose
+    /// arguments have no order; the command line is read left to right instead.</summary>
     public static CallIsolation Combine(CallIsolation always, CallIsolation firstOnly) => new(
         always.NoHistory || firstOnly.NoHistory, always.NoMemory || firstOnly.NoMemory, always.NoFiles || firstOnly.NoFiles,
         firstOnly.NoHistory && !always.NoHistory, firstOnly.NoMemory && !always.NoMemory, firstOnly.NoFiles && !always.NoFiles);
@@ -26,19 +27,18 @@ public readonly record struct CallIsolation(bool NoHistory = false, bool NoMemor
         ? new(NoHistory && !NoHistoryFirst, NoMemory && !NoMemoryFirst, NoFiles && !NoFilesFirst)
         : this;
 
-    /// <summary>The command-line words for it ("--nohistory", "--blind-first"), each followed by a space, or empty.</summary>
+    /// <summary>The command-line words for it ("--nohistory", "--blind_first"), each followed by a space, or empty.</summary>
     public string Options
     {
         get
         {
-            // --blind-first is the only way to limit the file listing to a first answer; --nohistory or --nomemory beside it make that one permanent.
-            if (NoFilesFirst)
-                return CallRequest.BlindFirst + " " + (NoHistoryFirst ? "" : CallRequest.NoHistory + " ") + (NoMemoryFirst ? "" : CallRequest.NoMemory + " ");
-            if (Blind && !NoHistoryFirst && !NoMemoryFirst)
+            if (Blind && !NoHistoryFirst && !NoMemoryFirst && !NoFilesFirst)
                 return CallRequest.Blind + " ";
+            if (NoHistoryFirst && NoMemoryFirst && NoFilesFirst)
+                return CallRequest.BlindFirst + " ";
             return (NoHistory ? (NoHistoryFirst ? CallRequest.NoHistoryFirst : CallRequest.NoHistory) + " " : "")
                  + (NoMemory ? (NoMemoryFirst ? CallRequest.NoMemoryFirst : CallRequest.NoMemory) + " " : "")
-                 + (NoFiles ? CallRequest.NoFiles + " " : "");
+                 + (NoFiles ? (NoFilesFirst ? CallRequest.NoFilesFirst : CallRequest.NoFiles) + " " : "");
         }
     }
 
@@ -153,10 +153,11 @@ public sealed record CallRequest(IReadOnlyList<string> Personas, string Prompt, 
     /// <summary>The option that leaves the listing of the local files in the working folder out of the targets' system prompt (independent of the other two; <c>--blind</c> includes it).</summary>
     public const string NoFiles = "--nofiles";
 
-    /// <summary>As <c>--nohistory</c>, <c>--nomemory</c> and <c>--blind</c>, but only for a persona's first answer in the conversation.</summary>
-    public const string NoHistoryFirst = "--nohistory-first";
-    public const string NoMemoryFirst = "--nomemory-first";
-    public const string BlindFirst = "--blind-first";
+    /// <summary>As <c>--nohistory</c>, <c>--nomemory</c>, <c>--nofiles</c> and <c>--blind</c>, but only for a persona's first answer in the conversation.</summary>
+    public const string NoHistoryFirst = "--nohistory_first";
+    public const string NoMemoryFirst = "--nomemory_first";
+    public const string NoFilesFirst = "--nofiles_first";
+    public const string BlindFirst = "--blind_first";
 
     /// <summary>Both of the above.</summary>
     public const string Blind = "--blind";
@@ -173,7 +174,7 @@ public sealed record CallRequest(IReadOnlyList<string> Personas, string Prompt, 
         => TryParse(argument, catalog, out request, out _);
 
     private static readonly string[] KnownOptions =
-        [NoParallel, OrderedOption, NoHistory, NoMemory, NoFiles, Blind, NoHistoryFirst, NoMemoryFirst, BlindFirst, Delegate, Follow, NoReferral, Assess, Handback, Depth];
+        [NoParallel, OrderedOption, NoHistory, NoMemory, NoFiles, Blind, NoHistoryFirst, NoMemoryFirst, NoFilesFirst, BlindFirst, Delegate, Follow, NoReferral, Assess, Handback, Depth];
 
     /// <summary>A word that is meant as an option: a dash and a letter, or two dashes. "-5", "-" and an ordinary word are not.</summary>
     private static bool LooksLikeOption(string word) =>
@@ -218,19 +219,20 @@ public sealed record CallRequest(IReadOnlyList<string> Personas, string Prompt, 
         var keys = new List<string>();
         var parallel = true;
         var isolation = default(CallIsolation);
-        var firstOnly = default(CallIsolation);
-        while (text.Length > 0)
+                while (text.Length > 0)
         {
             var end = text.IndexOfAny([' ', '\t', '\r', '\n']);
             var word = end < 0 ? text : text[..end];
             if (word.Equals(NoParallel, StringComparison.OrdinalIgnoreCase)) parallel = false;
-            else if (word.Equals(NoHistory, StringComparison.OrdinalIgnoreCase)) isolation = isolation with { NoHistory = true };
-            else if (word.Equals(NoMemory, StringComparison.OrdinalIgnoreCase)) isolation = isolation with { NoMemory = true };
-            else if (word.Equals(NoFiles, StringComparison.OrdinalIgnoreCase)) isolation = isolation with { NoFiles = true };
+            // Read left to right: each sets what it names, so a later one overrides an earlier one ("--blind --nomemory_first").
+            else if (word.Equals(NoHistory, StringComparison.OrdinalIgnoreCase)) isolation = isolation with { NoHistory = true, NoHistoryFirst = false };
+            else if (word.Equals(NoMemory, StringComparison.OrdinalIgnoreCase)) isolation = isolation with { NoMemory = true, NoMemoryFirst = false };
+            else if (word.Equals(NoFiles, StringComparison.OrdinalIgnoreCase)) isolation = isolation with { NoFiles = true, NoFilesFirst = false };
             else if (word.Equals(Blind, StringComparison.OrdinalIgnoreCase)) isolation = new CallIsolation(true, true, true);
-            else if (word.Equals(NoHistoryFirst, StringComparison.OrdinalIgnoreCase)) firstOnly = firstOnly with { NoHistory = true };
-            else if (word.Equals(NoMemoryFirst, StringComparison.OrdinalIgnoreCase)) firstOnly = firstOnly with { NoMemory = true };
-            else if (word.Equals(BlindFirst, StringComparison.OrdinalIgnoreCase)) firstOnly = new CallIsolation(true, true, true);
+            else if (word.Equals(NoHistoryFirst, StringComparison.OrdinalIgnoreCase)) isolation = isolation with { NoHistory = true, NoHistoryFirst = true };
+            else if (word.Equals(NoMemoryFirst, StringComparison.OrdinalIgnoreCase)) isolation = isolation with { NoMemory = true, NoMemoryFirst = true };
+            else if (word.Equals(NoFilesFirst, StringComparison.OrdinalIgnoreCase)) isolation = isolation with { NoFiles = true, NoFilesFirst = true };
+            else if (word.Equals(BlindFirst, StringComparison.OrdinalIgnoreCase)) isolation = new CallIsolation(true, true, true, true, true, true);
             else if (word.Equals(OrderedOption, StringComparison.OrdinalIgnoreCase)) ordered = true;
             else if (word.Equals(NoReferral, StringComparison.OrdinalIgnoreCase)) none = true;
             else if (word.Equals(Assess, StringComparison.OrdinalIgnoreCase)) assess = true;
@@ -276,7 +278,6 @@ public sealed record CallRequest(IReadOnlyList<string> Personas, string Prompt, 
             text = end < 0 ? "" : text[end..].TrimStart();
         }
         if (keys.Count == 0 || text.Length == 0) return false;
-        isolation = CallIsolation.Combine(isolation, firstOnly);
         var delegating = delegateSeen || assess || handback || depth is not null;
         if ((followSeen || none) && delegating) { error = "--follow and --noreferral cannot be combined with --delegate, --assess, --handback or --depth."; return false; }
         if (followSeen && none) { error = "--follow and --noreferral cannot be combined."; return false; }

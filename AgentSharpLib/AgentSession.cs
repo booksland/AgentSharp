@@ -440,7 +440,7 @@ public sealed class AgentSession
             throw new InvalidOperationException("The call tool is not available in this session (a custom system prompt, or handoff is switched off).");
         _handoff.CurrentPersona = _useCustomSystemPrompt ? "" : SystemPromptBuilder.ResolveId(_superPrompt);
         var input = JsonSerializer.SerializeToElement(new { personas, prompt, parallel, nohistory = isolation.NoHistory && !isolation.NoHistoryFirst, nomemory = isolation.NoMemory && !isolation.NoMemoryFirst, nofiles = isolation.NoFiles && !isolation.NoFilesFirst,
-            nohistory_first = isolation.NoHistoryFirst, nomemory_first = isolation.NoMemoryFirst, blind_first = isolation.NoFilesFirst, referral = ReferralName(referral), limit = referral is { } rl && rl != CallReferral.Default ? rl.Total : (int?)null, depth = referral is { Mode: ReferralMode.Delegate } rd && rd != CallReferral.Default ? rd.Depth : (int?)null, handback = referral is { Mode: ReferralMode.Delegate, Assess: false }, ordered });
+            nohistory_first = isolation.NoHistoryFirst, nomemory_first = isolation.NoMemoryFirst, nofiles_first = isolation.NoFilesFirst, referral = ReferralName(referral), limit = referral is { } rl && rl != CallReferral.Default ? rl.Total : (int?)null, depth = referral is { Mode: ReferralMode.Delegate } rd && rd != CallReferral.Default ? rd.Depth : (int?)null, handback = referral is { Mode: ReferralMode.Delegate, Assess: false }, ordered });
         // What the user typed, as it goes on the record: the command line itself, so the transcript shows it as the caller's prompt.
         // The line as the user typed it (options where they put them), when there is one; otherwise one rebuilt from what was asked for.
         var commandText = !string.IsNullOrWhiteSpace(typedCommand) ? typedCommand.Trim() : $"/call {(parallel ? "" : CallRequest.NoParallel + " ")}{(ordered ? CallRequest.OrderedOption + " " : "")}{isolation.Options}{(referral ?? CallReferral.Default).Options}{string.Join(' ', personas)} {prompt}";
@@ -490,7 +490,7 @@ public sealed class AgentSession
             // call, numbered like any prompt; then a local record of who was called, with what and how. Both are there for the auto-save at the end and
             // any later /save. The targets do not start from them: they copy the history as it was before, so none sees the command line.
             var copyCount = History.Count;
-            // Who has answered before this call, for the "-first" options: decided once, so everyone in the call is judged on the same conversation.
+            // Who has answered before this call, for the "_first" options: decided once, so everyone in the call is judged on the same conversation.
             var answeredBefore = Transcripts.ConversationTranscript.ContributorIds(History, issuer)
                 .Where(c => c.Responses > 0).Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (commandText is not null) History.AddUserMessage(commandText);
@@ -504,6 +504,7 @@ public sealed class AgentSession
             var folderLock = new object();
             if (keys.Count >= 3)
                 Output.Info($"Calling {keys.Count} Pando Intellectuals{(parallel ? (keys.Count > MaxParallelCalls ? $", {MaxParallelCalls} at a time" : "") : ", one at a time")}: {string.Join(", ", keys.Select(PersonaIds.DisplayName))}");
+            Output.Info(DescribeCallSettings(isolation, keys.Count, keys.Count(k => !answeredBefore.Contains(k))));
 
             var main = History;
             var startCount = copyCount;
@@ -791,6 +792,24 @@ public sealed class AgentSession
             if (_handoff is not null) _handoff.CallInProgress = false;
             Interlocked.Exchange(ref _callRunning, 0);
         }
+    }
+
+    /// <summary>The history, memory and file listing the personas of a call get, as a short status report:
+    /// "  History: off for 12 answering for the first time, on for 18".</summary>
+    private string DescribeCallSettings(CallIsolation isolation, int count, int firstTimers)
+    {
+        string Line(string label, bool off, bool firstOnly)
+        {
+            var without = !off ? 0 : firstOnly ? firstTimers : count;
+            var state = without == 0 ? (off ? "on (all have answered before)" : "on")
+                : without == count ? (firstOnly ? "off (none has answered before)" : "off")
+                : $"off for {without} answering for the first time, on for {count - without}";
+            return $"  {label,-14}{state}";
+        }
+        return string.Join('\n',
+            Line("History:", isolation.NoHistory, isolation.NoHistoryFirst),
+            Memory is null ? $"  {"Memory:",-14}none in this session" : Line("Memory:", isolation.NoMemory, isolation.NoMemoryFirst),
+            Line("File listing:", isolation.NoFiles, isolation.NoFilesFirst));
     }
 
     /// <summary>Auto-save with a transcript and tell the user how it went. A failed save is reported

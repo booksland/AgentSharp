@@ -592,17 +592,23 @@ public class CallTests
         Assert.DoesNotContain("SECRET-EARLIER", AllText(llm.From("Ray")[0]));
         Assert.Contains("SECRET-EARLIER", AllText(llm.From("Ray")[1]));          // Ray has answered before
         Assert.DoesNotContain("SECRET-EARLIER", AllText(llm.From("Donald")[0])); // Donald has not
-        Assert.Contains("/call --nohistory-first ray What is 2+2?", session.History.Messages.Select(m => m.GetText()));
+        Assert.Contains("/call --nohistory_first ray What is 2+2?", session.History.Messages.Select(m => m.GetText()));
     }
 
     [Theory]
-    [InlineData("--nohistory-first", "--nohistory-first ")]
-    [InlineData("--nomemory-first", "--nomemory-first ")]
-    [InlineData("--blind-first", "--blind-first ")]
-    [InlineData("--blind-first --nomemory", "--blind-first --nomemory ")]
-    [InlineData("--nohistory-first --nomemory", "--nohistory-first --nomemory ")]
-    [InlineData("--blind --blind-first", "--blind ")]
-    public void TheFirstOnlyOptions_Combine_WithEveryTimeWinning(string options, string expected)
+    [InlineData("--nohistory_first", "--nohistory_first ")]
+    [InlineData("--nomemory_first", "--nomemory_first ")]
+    [InlineData("--blind_first", "--blind_first ")]
+    [InlineData("--blind_first --nomemory", "--nohistory_first --nomemory --nofiles_first ")]
+    [InlineData("--nofiles_first", "--nofiles_first ")]
+    [InlineData("--nohistory_first --nomemory_first --nofiles_first", "--blind_first ")]
+    [InlineData("--nohistory_first --nomemory", "--nohistory_first --nomemory ")]
+    [InlineData("--blind --blind_first", "--blind_first ")]
+    [InlineData("--blind_first --blind", "--blind ")]
+    [InlineData("--blind --nomemory_first", "--nohistory --nomemory_first --nofiles ")]
+    [InlineData("--nomemory --blind_first", "--blind_first ")]
+    [InlineData("--nohistory_first --nohistory", "--nohistory ")]
+    public void TheIsolationOptions_AreReadLeftToRight(string options, string expected)
     {
         Assert.True(CallRequest.TryParse($"{options} ray hi", PersonaRegistry.Current, out var request));
         Assert.Equal(expected, request!.Isolation.Options);
@@ -613,6 +619,20 @@ public class CallTests
     {
         Assert.False(CallRequest.TryParse("--blind --first ray hi", PersonaRegistry.Current, out _, out var error));
         Assert.Contains("Unknown option", error);
+    }
+
+    [Fact]
+    public async Task ACall_SaysWhichHistoryMemoryAndFileListingAreInEffect()
+    {
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var session = await Isolated(new ByPersonaLlm(Answers)).WithSuperPrompt("andy").WithOutput(new LoggingOutput(log)).BuildAsync();
+        await session.CallWithToolAsync(["ray"], "one");
+
+        await session.CallWithToolAsync(["ray", "donald"], "two", isolation: new CallIsolation(NoHistory: true, NoFiles: true, NoHistoryFirst: true));
+
+        var report = log.Last(e => e.Contains("History:"));
+        Assert.Contains("off for 1 answering for the first time, on for 1", report);
+        Assert.Matches(@"File listing: +off", report);
     }
 
     [Fact]
