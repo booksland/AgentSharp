@@ -199,7 +199,7 @@ internal static class TranscriptWriter
     };
 
     /// <summary>
-    /// A Markdown list of the prompts the user typed, from <paramref name="start"/> on, leaving out go-aheads such as
+    /// A Markdown list of the prompts the user typed, and of the /repeat lines ahead of their runs, from <paramref name="start"/> on, leaving out go-aheads such as
     /// "go", "continue" and "yes"; empty if none are left. A long prompt is listed by its whole first paragraph, with
     /// an ellipsis to say there is more under its own heading.
     /// </summary>
@@ -209,6 +209,13 @@ internal static class TranscriptWriter
         var lines = new List<string>();
         for (var i = start; i < qaPairs.Count; i++)
         {
+            if (kinds is not null && i < kinds.Count && kinds[i] == PromptKind.Hnd
+                && qaPairs[i].Question.StartsWith(RepeatRequest.RecordPrefix, StringComparison.Ordinal))
+            {
+                var command = Regex.Replace(qaPairs[i].Question[RepeatRequest.RecordPrefix.Length..].Trim(), @"\s*\n\s*", " ");
+                lines.Add($"- **{PromptLabel(kinds, i, firstNumber, numbers)}** {command}");
+                continue;
+            }
             if (kinds is not null && i < kinds.Count && kinds[i] != PromptKind.Std) continue;
 
             // Without the "ray> " that says which persona it was typed to.

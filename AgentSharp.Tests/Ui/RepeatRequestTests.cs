@@ -105,4 +105,28 @@ public class RepeatRequestTests
         Assert.Equal(CommandType.Repeat, command.Type);
         Assert.Equal("3 /call ray hi", command.Argument);
     }
+
+    [Fact]
+    public void Record_ShowsInTheTranscript_AheadOfTheRuns_AndInTheQuestionList()
+    {
+        var history = new AgentSharpLib.Agent.ConversationHistory();
+        RepeatRequest.Record(history, "/repeat 3 tell a joke");
+        history.AddUserMessage("tell a joke");
+        var dir = Path.Combine(Path.GetTempPath(), "repeat-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            // Still there with --nohandoff, which drops only handoff and return entries.
+            var path = AgentSharpLib.Transcripts.ConversationTranscript.Write(history, "prompt", dir, "t.md",
+                options: new AgentSharpLib.Transcripts.TranscriptOptions(OmitHandoffs: true));
+            var text = File.ReadAllText(path);
+
+            Assert.Equal(1, history.QuestionCount);   // the record takes no prompt number
+            var listed = text.IndexOf("- **H1** /repeat 3 tell a joke", StringComparison.Ordinal);
+            Assert.True(listed > 0);
+            Assert.True(listed < text.IndexOf("- **Q1**", StringComparison.Ordinal));
+            Assert.True(text.IndexOf("Repeat: /repeat 3 tell a joke", StringComparison.Ordinal) < text.IndexOf("## Q1", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

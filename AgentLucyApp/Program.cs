@@ -464,6 +464,7 @@ async Task RunRepeatAsync(string? argument)
         Console.WriteLine(error ?? $"Usage: {RepeatRequest.Usage}");
         return;
     }
+    RepeatRequest.Record(lucy.History, "/repeat " + argument);
     var done = await repeat!.RunAsync(async line =>
     {
         WritePrompt();
@@ -852,7 +853,7 @@ static void PrintHelp(string agentName)
                                             --depth M; --handback), or you do after everyone answered (--follow [N], 16), or nothing happens (--noreferral).
                                             Groups: {PersonaGroups.Summary}
           /repeat [n] <prompt | /call ...>  Run the prompt or /call command n times (default 2; at most 25, or what --max-repeat says), one after another,
-                                            each shown and recorded as if typed; Ctrl+C or a failed run stops the rest. No other command can be repeated yet
+                                            each shown and recorded as if typed, after the /repeat line itself; Ctrl+C or a failed run stops the rest. No other command can be repeated yet
           /handoff <persona> [prompt]       Hand this conversation, with its history, to another persona, then submit the optional prompt to it
           /return [reason]                  Hand it back to the persona that handed it over (the stack is saved with /save)
           /trim -N | +N | N              Drop the oldest turns making up at least N% of the estimated tokens (-N), or keep the most recent turns making up at least N% (+N or N)
