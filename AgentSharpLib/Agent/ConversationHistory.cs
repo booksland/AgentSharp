@@ -1,3 +1,5 @@
+using AgentSharpLib.Transcripts;
+using AgentSharpLib.Context;
 using System.Text.Json;
 using AgentSharpLib.Llm;
 
@@ -193,6 +195,39 @@ public class ConversationHistory
         for (var i = 0; i < _messages.Count; i++)
             if (_messages[i].Content.Any(Private))
                 _messages[i] = _messages[i] with { Content = _messages[i].Content.Select(b => Private(b) ? (ContentBlock)((ToolUseBlock)b with { Input = blank }) : b).ToList() };
+    }
+
+    /// <summary>
+    /// Marks each earlier answer with who wrote it ("[Written by Ray Pando]", with "(you)" for <paramref name="reader"/>'s own), for a copy
+    /// handed to a called persona: the handoff and return records that say who was speaking are not sent to the model, so without this it
+    /// cannot tell its own answers from the others'. The speaker is found by replaying those records. Returns how many were marked.
+    /// </summary>
+    /// <param name="current">The persona in charge, for a history with no handoff or return record.</param>
+    /// <param name="reader">The persona the copy is for.</param>
+    public int LabelAnswers(string current, string reader)
+    {
+        (string? From, string? To)? Record(ChatMessage m) => m.Role == MessageRole.Assistant && m.Kind == PromptKind.Hnd
+            ? ConversationTranscript.ParseHandoffRecord(string.Join("", m.Content.OfType<TextBlock>().Select(b => b.Text))) : null;
+
+        var speaker = _messages.Select(Record).FirstOrDefault(r => r is not null)?.From ?? current;
+        var fresh = true;   // nothing labelled since the last prompt or change of speaker
+        var labelled = 0;
+        for (var i = 0; i < _messages.Count; i++)
+        {
+            var message = _messages[i];
+            if (Record(message) is { } switched) { speaker = switched.To ?? speaker; fresh = true; continue; }
+            if (IsPrompt(message)) { fresh = true; continue; }
+            if (!fresh || message.Role != MessageRole.Assistant || message.Kind.IsLocalRecord() || message.Kind == PromptKind.Err) continue;
+            var text = message.Content.OfType<TextBlock>().FirstOrDefault();
+            if (text is null) continue;
+
+            var mine = string.Equals(speaker, reader, StringComparison.OrdinalIgnoreCase);
+            var mark = $"[Written by {SystemPromptBuilder.ResolveAgentName(speaker)}{(mine ? " (you)" : "")}]\n";
+            _messages[i] = message with { Content = message.Content.Select(b => ReferenceEquals(b, text) ? (ContentBlock)(text with { Text = mark + text.Text }) : b).ToList() };
+            fresh = false;
+            labelled++;
+        }
+        return labelled;
     }
 
     public void Clear()

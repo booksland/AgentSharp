@@ -242,7 +242,7 @@ public static class ConversationTranscript
 
     /// <summary>The personas, by id, in a "Handoff: @{ray} -> @{donald} (reason). ..." or "Return: ..." record.
     /// A side that is not a known persona (a custom system prompt) is null.</summary>
-    private static (string? From, string? To)? ParseHandoffRecord(string text)
+    internal static (string? From, string? To)? ParseHandoffRecord(string text)
     {
         var m = System.Text.RegularExpressions.Regex.Match(text, @"^(?:Handoff|Return): (.+?) -> (.+?)(?: \(|\. PI stack:)");
         return m.Success

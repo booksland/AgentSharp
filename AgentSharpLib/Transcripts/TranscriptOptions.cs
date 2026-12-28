@@ -23,7 +23,7 @@ public sealed record TranscriptOptions(bool IncludeThinking = true, bool Include
     /// <summary>
     /// Splits a /transcribe argument into the file name and its flags. Flags may appear
     /// anywhere; everything else is rejoined as the name. Returns null (with
-    /// <paramref name="error"/> set) on an unknown flag. With <paramref name="allowStart"/>, a prompt label
+    /// <paramref name="error"/> set) on an unknown flag or a request for help. With <paramref name="allowStart"/>, a prompt label
     /// such as "Q12" is <see cref="StartAt"/> rather than part of the name.
     /// </summary>
     public static TranscriptOptions? Parse(string argument, out string name, out string? error, bool allowStart = false)
@@ -66,10 +66,12 @@ public sealed record TranscriptOptions(bool IncludeThinking = true, bool Include
                         options = options with { StartAt = token.ToUpperInvariant() };
                         break;
                     }
-                    if (token.StartsWith("--"))
+                    // A word starting with a dash is meant as an option, never as the file name; asking for help writes nothing.
+                    var help = token.ToLowerInvariant() is "--help" or "-help" or "-h" or "-?" or "/?";
+                    if (help || token.StartsWith('-'))
                     {
                         name = "";
-                        error = $"Unknown option '{token}'.";
+                        error = help ? "Nothing written." : $"Unknown option '{token}'.";
                         return null;
                     }
                     nameParts.Add(token);

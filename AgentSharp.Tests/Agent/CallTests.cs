@@ -651,6 +651,26 @@ public class CallTests
     }
 
     [Fact]
+    public async Task ACalledPersona_SeesWhoWroteEachEarlierAnswer()
+    {
+        var llm = new ByPersonaLlm(Answers);
+        var session = await Isolated(llm).WithSuperPrompt("andy").BuildAsync();
+        await session.SendAsync("hello");
+        await session.CallAsync(["ray", "donald"], "one", parallel: false);
+        await session.CallAsync(["ray"], "two");
+
+        var sent = llm.Requests.Last();
+        var answers = sent.Messages.Where(m => m.Role == AgentSharpLib.Llm.MessageRole.Assistant)
+            .SelectMany(m => m.Content).OfType<AgentSharpLib.Llm.TextBlock>().Select(b => b.Text.Split('\n')[0]).ToList();
+        Assert.Contains(answers, a => a.StartsWith("[Written by Andy"));
+        Assert.Contains(answers, a => a.StartsWith("[Written by Ray") && a.EndsWith("(you)]"));
+        Assert.Contains(answers, a => a.StartsWith("[Written by Donald") && !a.EndsWith("(you)]"));
+        Assert.Contains("[Written by ...]", sent.SystemPrompt);
+        // The record itself carries no marks.
+        Assert.DoesNotContain(session.History.Messages.SelectMany(m => m.Content).OfType<AgentSharpLib.Llm.TextBlock>(), b => b.Text.Contains("[Written by"));
+    }
+
+    [Fact]
     public async Task NoMemory_LeavesMemoryOutOfTheTargetsPrompt_AndRefusesRemember_ButNoHistoryIsNotImplied()
     {
         var dir = Path.Combine(Path.GetTempPath(), "call-nomemory-" + Guid.NewGuid().ToString("N"));

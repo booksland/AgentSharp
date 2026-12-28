@@ -187,6 +187,8 @@ In a `/call`, `--nomemory` keeps the earlier memories out of a persona's system 
 
 `/call --privatememory` (off by default) keeps private memory private: each persona may read shared memory and its own, not another persona's. Its copy of the conversation has other `remember` entries saved with scope persona blanked, the saved histories and transcripts are withheld, and it has no `run_shell`. It applies to the personas called, not to the one in charge. What personas said in their answers is still part of the conversation.
 
+In a called persona's copy of the conversation, each earlier answer starts with a `[Written by ...]` line, marked `(you)` for its own. Your history and transcripts are unchanged.
+
 ### When the system prompt is loaded
 
 A prompt you type does not re-read anything from disk: it reuses the system prompt built earlier. That

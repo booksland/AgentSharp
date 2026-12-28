@@ -746,6 +746,7 @@ public sealed class AgentSession
                     own.TruncateTo(0);
                     own.RestoreOffsets(questions, turns);
                 }
+                var labelled = own.LabelAnswers(issuer, key);
                 var name = SystemPromptBuilder.ResolveAgentName(key);
                 var callerName = SystemPromptBuilder.ResolveAgentName(callerKey);
                 var recording = record ? new RecordingAgentOutput() : null;
@@ -763,6 +764,9 @@ public sealed class AgentSession
                 if (ownFolder is not null)
                     reason += $". Your own output folder is {ownFolder}: files you write by a relative path go there and your shell commands start there, " +
                               $"so write your files there. It is made when a file is first written in it, so do not look for it before then. The project is in {Project.WorkingDirectory} (give it as working_directory to run a command on it)";
+                if (labelled > 0)
+                    reason += ". Each earlier answer in this conversation starts with a [Written by ...] line added by the application, marked (you) " +
+                              "where it is your own; do not write such a line yourself";
                 var contextReason = mayRefer ? reason + ". If the prompt is not yours, say so with the refer tool (naming who it belongs with) instead of answering it" : reason;
                 var systemPrompt = new SystemPromptBuilder(kept.NoFiles ? Project.WithoutFileTree() : Project, kept.NoMemory ? null : Memory, key, offerHandoff: false,   // a called persona only answers: no handoff catalog to tempt it
                     handoffContext: HandoffContextText(callerKey, callerName, key, contextReason, returning: false), returnTo: null, handoffStack: stackKeys).Build();   // no "return" to offer: the call hands control back itself
