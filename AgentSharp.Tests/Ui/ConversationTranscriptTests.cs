@@ -223,7 +223,7 @@ public class ConversationTranscriptTests : IDisposable
         Assert.Contains("Tool call:", xml);
         Assert.Contains("read_file", xml);
         Assert.Contains("Tool result:", xml);
-        Assert.Contains("<w:sz w:val=\"18\"/>", xml); // tool text is 9pt
+        Assert.Contains("<w:sz w:val=\"14\"/>", xml); // tool text is 7pt
 
         var plainDocx = ConversationTranscript.Write(SampleHistory(), "prompt", _dir, "plain.docx");
         using var plainArchive = System.IO.Compression.ZipFile.OpenRead(plainDocx);
@@ -295,7 +295,7 @@ public class ConversationTranscriptTests : IDisposable
         using var reader = new StreamReader(archive.GetEntry("word/document.xml")!.Open());
         var xml = reader.ReadToEnd();
 
-        // The heading size of the paragraph a heading's text is in: 28 half-points (14 pt) for the section, 24 (12 pt) for its parts.
+        // The heading size of the paragraph a heading's text is in: 24 half-points (12 pt) for the section, 20 (10 pt) for its parts.
         string SizeOf(string heading)
         {
             var at = xml.IndexOf($">{heading}<", StringComparison.Ordinal);
@@ -303,10 +303,10 @@ public class ConversationTranscriptTests : IDisposable
             var run = xml.Substring(xml.LastIndexOf("<w:r>", at, StringComparison.Ordinal), at - xml.LastIndexOf("<w:r>", at, StringComparison.Ordinal));
             return System.Text.RegularExpressions.Regex.Match(run, "<w:sz w:val=\"(\\d+)\"").Groups[1].Value;
         }
-        Assert.Equal("28", SizeOf("Post-session Analysis"));
-        Assert.Equal("24", SizeOf("Abstract"));
-        Assert.Equal("24", SizeOf("Summary"));
-        Assert.Equal("24", SizeOf("Key points"));
+        Assert.Equal("24", SizeOf("Post-session Analysis"));
+        Assert.Equal("20", SizeOf("Abstract"));
+        Assert.Equal("20", SizeOf("Summary"));
+        Assert.Equal("20", SizeOf("Key points"));
         Assert.True(xml.IndexOf(">Post-session Analysis<", StringComparison.Ordinal) < xml.IndexOf(">Abstract<", StringComparison.Ordinal));
         Assert.True(xml.IndexOf(">Key points<", StringComparison.Ordinal) < xml.IndexOf(">Question List<", StringComparison.Ordinal));
     }

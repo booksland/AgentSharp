@@ -27,11 +27,11 @@ internal readonly record struct AnswerSegment(bool IsThought, string Text, bool 
 /// </summary>
 internal static class TranscriptWriter
 {
-    /// <summary>Tool call and tool result segments are set smaller than the reply text: 9pt, in half-points.</summary>
-    private const int ToolTextSize = 18;
+    /// <summary>Tool call and tool result segments are set smaller than the reply text: 7pt, in half-points.</summary>
+    private const int ToolTextSize = 14;
 
-    /// <summary>A /status listing is set at 10pt, in half-points.</summary>
-    private const int StatusTextSize = 20;
+    /// <summary>A /status listing is set at 8pt, in half-points.</summary>
+    private const int StatusTextSize = 16;
 
     private static readonly MarkdownPipeline MarkdownPipeline = new MarkdownPipelineBuilder()
         .UsePipeTables()
@@ -300,7 +300,7 @@ internal static class TranscriptWriter
         var body = new StringBuilder();
         var hyperlinks = new List<(string Id, string Target)>();
 
-        body.Append(HeadingParagraph(title, sizeHalfPoints: 44));
+        body.Append(HeadingParagraph(title, sizeHalfPoints: TitleSize));
         if (sessionStats.Length > 0)
             body.Append(SimpleParagraph(sessionStats, default(RunState) with { Bold = true }));
         if (systemPromptIntro.Length > 0)
@@ -313,7 +313,7 @@ internal static class TranscriptWriter
         }
         if (summary is not null)
         {
-            body.Append(HeadingParagraph("Post-session Analysis", sizeHalfPoints: 28));
+            body.Append(HeadingParagraph("Post-session Analysis", sizeHalfPoints: HeadingParagraphSize));
             body.Append(HeadingParagraph("Abstract", sizeHalfPoints: SubheadingSize));
             AppendMarkdown(body, summary.Abstract, hyperlinks, quoteDepth: 0);
             body.Append(HeadingParagraph("Summary", sizeHalfPoints: SubheadingSize));
@@ -324,12 +324,12 @@ internal static class TranscriptWriter
         }
         if (KeyQuestions(qaPairs, kinds, firstNumber, start, numbers) is { Length: > 0 } keyQuestions)
         {
-            body.Append(HeadingParagraph("Question List", sizeHalfPoints: 28));
+            body.Append(HeadingParagraph("Question List", sizeHalfPoints: HeadingParagraphSize));
             AppendMarkdown(body, keyQuestions, hyperlinks, quoteDepth: 0);
         }
         if (graph is not null)
         {
-            body.Append(HeadingParagraph("Referral Graph", sizeHalfPoints: 28));
+            body.Append(HeadingParagraph("Referral Graph", sizeHalfPoints: HeadingParagraphSize));
             if (graph.Png is not null)
             {
                 if (graph.Note is not null) body.Append(SimpleParagraph(graph.Note, default(RunState) with { Bold = true }));
@@ -340,7 +340,7 @@ internal static class TranscriptWriter
                 body.Append(SimpleParagraph($"The referral graph could not be drawn{(graph.Error is null ? "" : $": {graph.Error}")}.", default(RunState) with { Italic = true }));
         }
         if (start < qaPairs.Count)
-            body.Append(HeadingParagraph("Conversation", sizeHalfPoints: 28, pageBreakBefore: true));
+            body.Append(HeadingParagraph("Conversation", sizeHalfPoints: HeadingParagraphSize, pageBreakBefore: true));
 
         // A /call or call-tool conversation, from the handoff record that sends the prompt to a persona to the record that brings control back, is
         // indented half an inch from the left margin, so each called persona's exchange reads as set apart from the caller's own conversation.
@@ -359,12 +359,12 @@ internal static class TranscriptWriter
         void AppendEntry(StringBuilder entry, int i)
         {
             var (question, segments) = qaPairs[i];
-            entry.Append(HeadingParagraph(PromptLabel(kinds, i, firstNumber, numbers), sizeHalfPoints: 28));
+            entry.Append(HeadingParagraph(PromptLabel(kinds, i, firstNumber, numbers), sizeHalfPoints: HeadingParagraphSize));
             if (FormatAskedAt(askedAt, i) is { } asked)
                 entry.Append(SimpleParagraph(asked, default(RunState) with { Italic = true }));
             AppendMarkdown(entry, question, hyperlinks, quoteDepth: 0, size: IsStatus(kinds, i) ? StatusTextSize : null);
             if (IsError(kinds, i) || IsUnansweredCommand(question, segments)) return;
-            entry.Append(HeadingParagraph($"A{PromptNumber(kinds, i, firstNumber, numbers)}", sizeHalfPoints: 28));
+            entry.Append(HeadingParagraph($"A{PromptNumber(kinds, i, firstNumber, numbers)}", sizeHalfPoints: HeadingParagraphSize));
 
             if (segments.Count == 0)
             {
@@ -396,6 +396,7 @@ internal static class TranscriptWriter
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
             "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
             relationshipsXml +
+            "<Relationship Id=\"rIdStyles1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>" +
             "<Relationship Id=\"rIdFooter1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/>" +
             (graph?.Png is null ? "" : "<Relationship Id=\"rIdGraph1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/referral-graph.png\"/>") +
             "</Relationships>";
@@ -416,6 +417,7 @@ internal static class TranscriptWriter
             WriteEntry(archive, "_rels/.rels", PackageRelsXml);
             WriteEntry(archive, "word/document.xml", documentXml);
             WriteEntry(archive, "word/_rels/document.xml.rels", documentRelsXml);
+            WriteEntry(archive, "word/styles.xml", StylesXml);
             WriteEntry(archive, "word/footer1.xml", FooterXml);
             if (graph?.Png is not null)
             {
@@ -475,8 +477,11 @@ internal static class TranscriptWriter
 
     private const int HalfInch = 720;   // twips
 
-    /// <summary>The size of a subheading in the docx (12 pt), a step under the 14 pt headings.</summary>
-    private const int SubheadingSize = 24;
+    // Docx sizes, in half-points. Body text is BodySize, set once in the styles part.
+    private const int BodySize = 20;              // 10 pt
+    private const int TitleSize = 40;             // 20 pt
+    private const int HeadingParagraphSize = 24;  // 12 pt
+    private const int SubheadingSize = 20;        // 10 pt, a step under the headings
 
     /// <summary>The paragraphs and tables in <paramref name="xml"/> moved half an inch to the right. A paragraph that already has an indent gets
     /// that much more; a table is indented as a whole, and the paragraphs in its cells are left alone.</summary>
@@ -534,7 +539,7 @@ internal static class TranscriptWriter
                     break;
 
                 case FencedCodeBlock { Info.Length: > 0 } fenced:
-                    body.Append(SimpleParagraph(fenced.Info, default(RunState) with { Mono = true, Size = 16 }, quoteDepth));
+                    body.Append(SimpleParagraph(fenced.Info, default(RunState) with { Mono = true, Size = 12 }, quoteDepth));
                     AppendCodeBlock(body, fenced, quoteDepth, baseState.Size);
                     break;
 
@@ -790,12 +795,12 @@ internal static class TranscriptWriter
 
     private static int HeadingSize(int level) => level switch
     {
-        1 => 32,
-        2 => 28,
-        3 => 26,
-        4 => 24,
-        5 => 22,
-        _ => 20,
+        1 => 28,
+        2 => 24,
+        3 => 22,
+        4 => 20,
+        5 => 18,
+        _ => 16,
     };
 
     private static string OpenParagraph(int quoteDepth) =>
@@ -865,6 +870,19 @@ internal static class TranscriptWriter
         "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r>" +
         "</w:p></w:ftr>";
 
+    /// <summary>The document defaults: <see cref="BodySize"/> text. The font and paragraph spacing are the ones Word used when the
+    /// package had no styles part (Aptos, 8 pt after, 1.16 lines), so that only the size differs.</summary>
+    private static readonly string StylesXml =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+        "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">" +
+        "<w:docDefaults><w:rPrDefault><w:rPr>" +
+        "<w:rFonts w:ascii=\"Aptos\" w:hAnsi=\"Aptos\" w:cs=\"Aptos\"/>" +
+        $"<w:sz w:val=\"{BodySize}\"/><w:szCs w:val=\"{BodySize}\"/>" +
+        "</w:rPr></w:rPrDefault>" +
+        "<w:pPrDefault><w:pPr><w:spacing w:after=\"160\" w:line=\"278\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>" +
+        "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>" +
+        "</w:styles>";
+
     private const string ContentTypesXml =
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
         "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
@@ -872,6 +890,7 @@ internal static class TranscriptWriter
         "<Default Extension=\"png\" ContentType=\"image/png\"/>" +
         "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
         "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>" +
+        "<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>" +
         "<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>" +
         "</Types>";
 

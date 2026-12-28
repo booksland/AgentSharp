@@ -117,7 +117,7 @@ public class StatusRecordTests : IDisposable
     }
 
     [Fact]
-    public void Transcript_AsDocx_SetsTheListingAt10pt_InAMonospaceFont_WithoutALanguageLabel()
+    public void Transcript_AsDocx_SetsTheListingAt8pt_InAMonospaceFont_WithoutALanguageLabel()
     {
         var h = AskedAndAnswered();
         h.AddStatusRecord(Listing);
@@ -133,7 +133,7 @@ public class StatusRecordTests : IDisposable
         Assert.True(at > 0, "the listing is in the document");
         var runStart = xml.LastIndexOf("<w:r>", at, StringComparison.Ordinal);
         var run = xml.Substring(runStart, at - runStart);
-        Assert.Contains("<w:sz w:val=\"20\"/>", run);          // 10pt, in half-points
+        Assert.Contains("<w:sz w:val=\"16\"/>", run);          // 8pt , in half-points
         Assert.Contains("Consolas", run);                      // like any code block
         Assert.DoesNotContain(">text<", xml);                  // no stray "text" label from the code fence
 
