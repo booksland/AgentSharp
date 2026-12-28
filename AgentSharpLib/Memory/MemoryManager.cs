@@ -6,12 +6,54 @@ namespace AgentSharpLib.Memory;
 /// <summary>
 /// Manages persistent memory: MEMORY.md, shared by every persona, and one MEMORY.&lt;persona&gt;.md beside it
 /// for what only that persona should see (<see cref="ForPersona"/>).
+/// The files are in the project directory unless <see cref="Folder"/> says otherwise (--memory-dir, or a session folder's own memory).
 /// This is a simplified version of Claude Code's memory system.
 /// Stores key facts, preferences, and context that persist across sessions.
 /// </summary>
 public class MemoryManager
 {
-    private readonly string _memoryPath;
+    // Shared by the shared memory and every persona's, so they always move together.
+    private sealed class Location(string directory)
+    {
+        public string Default { get; } = directory;
+        public Func<string?, string?>? PathFor { get; set; }
+    }
+
+    private readonly Location _location;
+    private readonly string? _persona;   // null for the shared memory
+
+    private string _memoryPath => _location.PathFor?.Invoke(_persona)
+        ?? Path.Combine(_location.Default, _persona is null ? FileName : $"MEMORY.{_persona}.md");
+
+    /// <summary>The name of the shared memory file, and of each file in a layout with a folder per persona.</summary>
+    public const string FileName = "MEMORY.md";
+
+    /// <summary>Asked at each use for the full path of a memory file, given the persona's id (null for the shared one). Null, or a null
+    /// answer, is the project directory: MEMORY.md and MEMORY.&lt;id&gt;.md.</summary>
+    public Func<string?, string?>? PathFor
+    {
+        get => _location.PathFor;
+        set => _location.PathFor = value;
+    }
+
+    private const string Header = "# Agent Memory\n\nPersistent memory for Pando Intellect sessions.\n";
+
+    /// <summary>Create the file, with its heading and no entries, if it is not there.</summary>
+    public void EnsureExists()
+    {
+        _writeLock.Wait();
+        try
+        {
+            var path = _memoryPath;
+            if (File.Exists(path)) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, Header);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
 
     // One MemoryManager instance is shared by every concurrent sub-agent (they all
     // register the same MemoryTool wrapping the same MemoryManager), so two
@@ -28,15 +70,15 @@ public class MemoryManager
     public const int PromptBudget = 20_000;
 
     public MemoryManager(string? projectDir = null)
-        : this(projectDir ?? Directory.GetCurrentDirectory(), "MEMORY.md") { }
+        : this(new Location(projectDir ?? Directory.GetCurrentDirectory()), persona: null) { }
 
-    private MemoryManager(string directory, string fileName) => _memoryPath = Path.Combine(directory, fileName);
+    private MemoryManager(Location location, string? persona) => (_location, _persona) = (location, persona);
 
     /// <summary>The persona's own memory. No persona (a custom system prompt) gets this shared one.</summary>
     public MemoryManager ForPersona(string? persona) =>
         string.IsNullOrWhiteSpace(persona)
             ? this
-            : _personas.GetOrAdd(persona, key => new MemoryManager(Path.GetDirectoryName(_memoryPath)!, $"MEMORY.{key.ToLowerInvariant()}.md"));
+            : _personas.GetOrAdd(persona, key => new MemoryManager(_location, key.ToLowerInvariant()));
 
     /// <summary>Full path of the MEMORY.md file (which may not exist yet).</summary>
     public string FilePath => _memoryPath;
@@ -83,14 +125,16 @@ public class MemoryManager
         await _writeLock.WaitAsync();
         try
         {
-            if (!File.Exists(_memoryPath))
+            var path = _memoryPath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (!File.Exists(path))
             {
-                await File.WriteAllTextAsync(_memoryPath,
-                    $"# Agent Memory\n\nPersistent memory for Pando Intellect sessions.\n{formattedEntry}");
+                await File.WriteAllTextAsync(path,
+                    Header + formattedEntry);
             }
             else
             {
-                await File.AppendAllTextAsync(_memoryPath, formattedEntry);
+                await File.AppendAllTextAsync(path, formattedEntry);
             }
         }
         finally
@@ -109,7 +153,7 @@ public class MemoryManager
     public string? GetForSystemPrompt()
     {
         var content = Read();
-        if (content is null) return null;
+        if (content is null || content.ReplaceLineEndings("\n") == Header) return null;   // nothing remembered yet
 
         if (content.Length <= PromptBudget)
             return content;

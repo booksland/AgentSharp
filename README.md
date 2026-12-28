@@ -88,6 +88,7 @@ agentsharp --prompt "explain this"   One-shot mode (explicit)
     --max-tokens <n>     Max output tokens per request (default 128000)
     --max-iterations <n> Max LLM/tool round-trips per turn (default 100)
     --max-repeat <n>     Most times /repeat may run a prompt or command (default 25)
+    --memory-dir <path>  Folder for the memory files (default: in the session folder; see below)
     --dir <path>         Project directory to run in (default: current directory)
     --Superprompt <name> Persona to start as (default: andy; see "Personas" below)
     --prompt <text>      One-shot mode (a bare first argument does the same)
@@ -164,6 +165,24 @@ the last good version of a persona stays in use. `handoff: true` lets the other 
 model's `handoff` tool, hand conversations to it. Personas made with `create_digital` are targets by default.
 Optional `tools:` (an allow-list) and `deny:` header lines, such as `tools: read_file, grep`, limit which tools
 a persona may use; with neither it has them all. `create_digital` itself is available to the alchemist only. See [docs/ALCHEMISTDESIGN.md](docs/ALCHEMISTDESIGN.md) for the format and rules.
+
+### Where memory is kept
+
+Each conversation has its own memory, in its session folder:
+
+```
+c:\Pando\andy-session-...-v0.1\
+  memory\MEMORY.md          shared: every Pando Intellectual reads it
+  andy\memory\MEMORY.md     Andy's own
+  ray\memory\MEMORY.md      Ray's own, whether Ray is in charge or was called
+```
+
+A new session, including after `/clear`, starts with none. The shared file is created when the conversation starts; a persona's appears when it
+first remembers something. `/load` copies the session folder into its next version, memory included, so the loaded version stays as it was.
+
+`--memory-dir <folder>` (or `AGENT_MEMORY_DIR`, or `memory_dir` in `config.json`) keeps memory in that folder instead, as `MEMORY.md` and
+`MEMORY.<id>.md`, shared by every session that uses it; `--memory-dir .` is the working directory. `--memory-dir pando` is the default.
+`/status` shows the files in use.
 
 ### When the system prompt is loaded
 

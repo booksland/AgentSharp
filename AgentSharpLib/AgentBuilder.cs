@@ -184,14 +184,26 @@ public sealed class AgentBuilder
             await project.RefreshAsync(ct);
 
         var memory = _memory ? new MemoryManager() : null;
+        // Relative to the working directory as it is now.
+        var memoryDir = _options.MemoryDir is { Length: > 0 } dir && !dir.Equals(AgentOptions.SessionMemoryDir, StringComparison.OrdinalIgnoreCase)
+            ? Path.GetFullPath(dir) : _options.MemoryDir;
         var usage = new SessionUsage();
         var toolScope = new ToolScope();
 
         if (_subAgents)
         {
-            var subAgentPrompt = _systemPrompt ?? // Built once, so it carries no persona's own memory: after a handoff it would be the wrong one.
-                new SystemPromptBuilder(project, memory, superPrompt, includePersonaMemory: false).Build();
-            var orchestrator = new AgentOrchestrator(llm, tools, approval, subAgentPrompt, maxTokens, maxIterations, output: output, sessionUsage: usage, toolScope: toolScope);
+            // No persona's own memory in it: after a handoff it would be the wrong one. Built when first needed, and again only if the
+            // memory folder has moved since (a loaded session with its own).
+            (string? Memory, string Prompt)? built = null;
+            string SubAgentPrompt()
+            {
+                if (_systemPrompt is not null) return _systemPrompt;
+                if (built is not { } last || last.Memory != memory?.FilePath)
+                    built = last = (memory?.FilePath, new SystemPromptBuilder(project, memory, superPrompt, includePersonaMemory: false).Build());
+                return last.Prompt;
+            }
+            var orchestrator = new AgentOrchestrator(llm, tools, approval, "", maxTokens, maxIterations, output: output, sessionUsage: usage, toolScope: toolScope)
+            { SystemPromptSource = SubAgentPrompt };
             tools.Register(new SubAgentTool(orchestrator));
         }
         if (_builtInTools)
@@ -212,6 +224,6 @@ public sealed class AgentBuilder
         if (_sessions is not null && _personaUsage is not null)
             _sessions.Saved += _personaUsage.Flush;
 
-        return new AgentSession(llm, tools, approval, output, project, memory, maxTokens, maxIterations, superPrompt, _systemPrompt, usage, handoff, _sessions, toolScope) { PersonaUsage = _personaUsage };
+        return new AgentSession(llm, tools, approval, output, project, memory, maxTokens, maxIterations, superPrompt, _systemPrompt, usage, handoff, _sessions, toolScope, memoryDir) { PersonaUsage = _personaUsage };
     }
 }

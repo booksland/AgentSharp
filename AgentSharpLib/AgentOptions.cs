@@ -51,6 +51,13 @@ public class AgentOptions
     /// <see cref="Memory.SessionManager"/>; null means <see cref="DefaultOutputRoot"/>.</summary>
     public string? OutputRoot { get; set; }
 
+    /// <summary>Where the memory files are (--memory-dir): a folder, or <see cref="SessionMemoryDir"/> for memory kept in the session
+    /// folder, which null also means. Without a session store, null is the working directory.</summary>
+    public string? MemoryDir { get; set; }
+
+    /// <summary>The <see cref="MemoryDir"/> value that keeps memory with the session.</summary>
+    public const string SessionMemoryDir = "pando";
+
     /// <summary>Where session folders go unless told otherwise: a short path, so that what is built beneath
     /// persona and sub-agent folders stays within Windows' path length limit.</summary>
     public static string DefaultOutputRoot => OperatingSystem.IsWindows()

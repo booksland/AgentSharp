@@ -38,6 +38,7 @@ public static class CommandLineParser
         ("--max-referral-calls <n>", "Hard maximum for N in /call --delegate N and --follow N (default: 1000)"),
         ("--max-repeat <n>", "Most times /repeat may run a prompt or command (default: 25)"),
         ("--dir <path>", "Project directory to run in (default: current directory)"),
+        ("--memory-dir <path>", "Folder for the memory files, or 'pando' to keep memory in the session folder (default: pando); '.' is the working directory"),
         ("--output-root <path>", "Folder that session folders are created in (default: c:\\Pando on Windows, ~/Pando elsewhere)"),
         ("--Superprompt <name>", superPromptHelp),
         ("--prompt <text>", "One-shot mode: run a single prompt and exit (a bare first argument does the same)"),
@@ -104,6 +105,7 @@ public static class CommandLineParser
         ("AGENT_MAX_ITERATIONS", "Max LLM/tool round-trips per turn (default: 100)"),
         ("AGENT_MAX_REFERRAL_CALLS", "Hard maximum for N in /call --delegate N and --follow N (default: 1000)"),
         ("AGENT_MAX_REPEAT", "Most times /repeat may run a prompt or command (default: 25)"),
+        ("AGENT_MEMORY_DIR", "Folder for the memory files, or 'pando' (see --memory-dir)"),
         ("AGENT_OUTPUT_ROOT", "Folder that session folders are created in (default: c:\\Pando on Windows, ~/Pando elsewhere)"),
         ("AGENT_BASE_URL", "Custom API base URL"),
         ("AGENT_ENABLE_OTEL", "Emit OpenTelemetry traces via the console exporter (default: off)"),
@@ -138,6 +140,7 @@ public static class CommandLineParser
             ["--max-repeat"] = (o, v) => { if (TryParseInt(v, out var n) && n >= 1) o.MaxRepeat = n; },
             ["--dir"] = (o, v) => o.WorkingDirectory = v,
             ["--output-root"] = (o, v) => o.OutputRoot = v,
+            ["--memory-dir"] = (o, v) => o.MemoryDir = v,
             ["--superprompt"] = (o, v) => o.SuperPrompt = v,
         };
 
@@ -164,6 +167,7 @@ public static class CommandLineParser
         if (TryParseInt(getEnv("AGENT_MAX_REPEAT"), out var envMaxRepeat) && envMaxRepeat >= 1)
             options.MaxRepeat = envMaxRepeat;
 
+        options.MemoryDir = getEnv("AGENT_MEMORY_DIR") is { Length: > 0 } memoryDir ? memoryDir : options.MemoryDir;
         options.OutputRoot = getEnv("AGENT_OUTPUT_ROOT") is { Length: > 0 } outputRoot ? outputRoot : options.OutputRoot;
 
         // Command-line flags

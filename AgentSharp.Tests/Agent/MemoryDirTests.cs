@@ -1,0 +1,98 @@
+using AgentSharpLib;
+using AgentSharpLib.Llm;
+using AgentSharpLib.Memory;
+
+namespace AgentSharp.Tests.Agent;
+
+public class MemoryDirTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("memdir").FullName;
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    private Task<AgentSession> Build(string? memoryDir) =>
+        new AgentBuilder().WithOptions(new AgentOptions { MemoryDir = memoryDir }).WithLlmClient(new FakeLlmClient()).WithoutProjectScan()
+            .WithSessionManager(new SessionManager(Path.Combine(_root, "out"))).BuildAsync();
+
+    private static string Shared(string session) => Path.Combine(session, "memory", "MEMORY.md");
+    private static string Own(string session, string id) => Path.Combine(session, id, "memory", "MEMORY.md");
+
+    // A saved session folder holding one shared entry and one of Ray's.
+    private string SessionWithMemory()
+    {
+        var folder = Path.Combine(_root, "out", "andy-session-x-v0.1");
+        Directory.CreateDirectory(Path.GetDirectoryName(Shared(folder))!);
+        Directory.CreateDirectory(Path.GetDirectoryName(Own(folder, "ray"))!);
+        File.WriteAllText(Shared(folder), "SHARED-ENTRY");
+        File.WriteAllText(Own(folder, "ray"), "RAY-ENTRY");
+        return folder;
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("PANDO")]
+    public async Task ByDefault_MemoryIsInTheSessionFolder_AFolderPerPersona(string? option)
+    {
+        var session = await Build(option);
+        var folder = session.SessionFolder!;
+
+        Assert.Equal(Shared(folder), session.Memory!.FilePath);
+        Assert.Equal(Own(folder, "ray"), session.Memory.ForPersona("ray").FilePath);
+        Assert.Null(session.Memory.Read());
+
+        await session.Memory.ForPersona("ray").AppendAsync("a fact");
+        Assert.Contains("a fact", File.ReadAllText(Own(folder, "ray")));
+
+        session.Reset();
+        Assert.NotEqual(folder, session.SessionFolder);
+        Assert.Null(session.Memory.ForPersona("ray").Read());
+    }
+
+    [Fact]
+    public async Task ALoadedSession_ReusesItsMemory_AsACopyInTheNextVersion()
+    {
+        var session = await Build(null);
+        var saved = SessionWithMemory();
+
+        session.Restore(new AgentSharpLib.Agent.ConversationHistory(), state: new SessionState { SessionFolder = saved });
+
+        var next = Path.Combine(_root, "out", "andy-session-x-v0.2");
+        Assert.Equal("SHARED-ENTRY", File.ReadAllText(Shared(next)));
+        Assert.Equal("RAY-ENTRY", session.Memory!.ForPersona("ray").Read());
+        Assert.Contains("SHARED-ENTRY", session.SystemPrompt);
+    }
+
+    [Fact]
+    public async Task ALoadedSessionWithNoMemory_GetsAnEmptySharedFile_ThatAddsNothingToThePrompt()
+    {
+        var session = await Build(null);
+        var saved = Path.Combine(_root, "out", "andy-session-y-v0.1");
+        Directory.CreateDirectory(saved);
+
+        session.Restore(new AgentSharpLib.Agent.ConversationHistory(), state: new SessionState { SessionFolder = saved });
+
+        Assert.True(File.Exists(Shared(Path.Combine(_root, "out", "andy-session-y-v0.2"))));
+        Assert.DoesNotContain("# Memory", session.SystemPrompt);
+    }
+
+    [Fact]
+    public async Task ANamedFolder_IsUsed_EvenForASessionWithItsOwnMemory()
+    {
+        var chosen = Path.Combine(_root, "chosen");
+        var session = await Build(chosen);
+
+        session.Restore(new AgentSharpLib.Agent.ConversationHistory(), state: new SessionState { SessionFolder = SessionWithMemory() });
+
+        Assert.Equal(Path.Combine(chosen, "MEMORY.md"), session.Memory!.FilePath);
+        Assert.Equal(Path.Combine(chosen, "MEMORY.ray.md"), session.Memory.ForPersona("ray").FilePath);
+        Assert.DoesNotContain("SHARED-ENTRY", session.SystemPrompt);
+    }
+
+    [Fact]
+    public void TheOption_IsReadFromTheCommandLine()
+    {
+        var parsed = CommandLineParser.Parse(["--memory-dir", "pando"], _ => null, Path.Combine(_root, "none.json"));
+
+        Assert.Equal("pando", parsed.Options.MemoryDir);
+    }
+}

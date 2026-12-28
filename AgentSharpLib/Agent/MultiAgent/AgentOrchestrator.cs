@@ -46,6 +46,9 @@ public class AgentOrchestrator
 
     public IReadOnlyCollection<SubAgent> ActiveAgents => _agents.Values.ToList();
 
+    /// <summary>When set, asked for each new sub-agent's system prompt instead of the constructor's.</summary>
+    public Func<string>? SystemPromptSource { get; init; }
+
     public AgentOrchestrator(
         ILlmClient llm,
         ToolRegistry tools,
@@ -80,7 +83,7 @@ public class AgentOrchestrator
     {
         // A sub-agent works for the persona that delegated, so it gets only the tools that persona may use.
         var tools = _toolScope is null ? _tools : _tools.Filtered(_toolScope.Permits);
-        var agent = new SubAgent(name, task, _llm, tools, _approval, _systemPrompt, _maxTokens, _maxIterations, output, _sessionUsage, id);
+        var agent = new SubAgent(name, task, _llm, tools, _approval, SystemPromptSource?.Invoke() ?? _systemPrompt, _maxTokens, _maxIterations, output, _sessionUsage, id);
         _agents[agent.Id] = agent;
         return agent;
     }

@@ -92,8 +92,10 @@ public sealed class AgentSession
         SessionUsage usage,
         HandoffQueue? handoff = null,
         SessionManager? sessions = null,
-        ToolScope? toolScope = null)
+        ToolScope? toolScope = null,
+        string? memoryDir = null)
     {
+        _memoryDir = string.IsNullOrWhiteSpace(memoryDir) ? null : memoryDir;
         _toolScope = toolScope ?? new ToolScope();
         _handoff = handoff;
         Sessions = sessions;
@@ -111,6 +113,7 @@ public sealed class AgentSession
         Output = output;
         Project = project;
         Memory = memory;
+        if (memory is not null) memory.PathFor = MemoryPath;
         MaxTokens = maxTokens;
         MaxIterations = maxIterations;
         _superPrompt = superPrompt;
@@ -136,6 +139,7 @@ public sealed class AgentSession
         string reply;
         // The persona in charge works in its folder beneath the session's.
         var outputFolder = _useCustomSystemPrompt ? null : CreateOutputFolder(PersonaFolder(SystemPromptBuilder.ResolveId(_superPrompt)));
+        EnsureSessionMemory();
         using var workingFolder = ToolWorkingDirectory.Use(outputFolder, editsProject: true);
         var subAgents = SubAgentLog.Begin();
         try
@@ -239,6 +243,11 @@ public sealed class AgentSession
         if (state is not null && _sessionFolder is { } folder)
             foreach (var persona in state.PersonaFolders)
                 _personaFolders.TryAdd(Path.GetFullPath(Path.Combine(folder, persona)), 0);
+        if (Memory is not null && SessionMemoryInUse && state?.SessionFolder is not null)
+        {
+            EnsureSessionMemory();
+            Output.Info($"Memory: from {SessionFolder}");
+        }
         if (state?.Approvals is { } approvals) Approval.Restore(approvals);
         if (state?.Usage is { } usage) Usage.Restore(usage);
         Loop = CreateLoop(history);
@@ -258,6 +267,34 @@ public sealed class AgentSession
     }
 
     private string? _sessionFolder;
+
+    private readonly string? _memoryDir;
+
+    /// <summary>Where a persona's memory file is now (no persona: the shared one), or null for the project directory. By default, and
+    /// with --memory-dir pando, it is in the session folder: memory\MEMORY.md for the shared one and {id}\memory\MEMORY.md for a
+    /// persona's, however it was reached. --memory-dir with a folder keeps MEMORY.md and MEMORY.{id}.md there.</summary>
+    private string? MemoryPath(string? persona)
+    {
+        if (!SessionMemoryInUse)
+            return _memoryDir is null ? null : Path.Combine(_memoryDir, persona is null ? MemoryManager.FileName : $"MEMORY.{persona}.md");
+        return Path.Combine(persona is null ? SessionFolder! : Path.Combine(SessionFolder!, persona), SessionMemory, MemoryManager.FileName);
+    }
+
+    private bool SessionMemoryInUse =>
+        Sessions is not null && (_memoryDir is null || string.Equals(_memoryDir, AgentOptions.SessionMemoryDir, StringComparison.OrdinalIgnoreCase));
+
+    private const string SessionMemory = "memory";
+
+    // The session's shared memory is there from the start of the conversation; a persona's appears when it first remembers something.
+    private void EnsureSessionMemory()
+    {
+        if (Memory is null || !SessionMemoryInUse) return;
+        try { Memory.EnsureExists(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Output.Warning($"Could not create the memory file {Memory.FilePath}: {ex.Message}");
+        }
+    }
 
     /// <summary>
     /// The folder of this conversation's output, "{persona}-session-{time}-v0.1" in <see cref="SessionManager.Root"/>, named when the
@@ -342,7 +379,8 @@ public sealed class AgentSession
             .Where(other => other.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             .Select(other => other + Path.DirectorySeparatorChar).ToList();
         return Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
-            .Where(file => !others.Any(other => file.StartsWith(other, StringComparison.OrdinalIgnoreCase))).ToList();
+            .Where(file => !others.Any(other => file.StartsWith(other, StringComparison.OrdinalIgnoreCase))
+                           && !file.StartsWith(Path.Combine(folder, SessionMemory) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
     private string? PersonaFolder(string key) => SessionFolder is { } session ? Path.Combine(session, key) : null;
@@ -490,6 +528,7 @@ public sealed class AgentSession
             // call, numbered like any prompt; then a local record of who was called, with what and how. Both are there for the auto-save at the end and
             // any later /save. The targets do not start from them: they copy the history as it was before, so none sees the command line.
             var copyCount = History.Count;
+            EnsureSessionMemory();
             // Who has answered before this call, for the "_first" options: decided once, so everyone in the call is judged on the same conversation.
             var answeredBefore = Transcripts.ConversationTranscript.ContributorIds(History, issuer)
                 .Where(c => c.Responses > 0).Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
