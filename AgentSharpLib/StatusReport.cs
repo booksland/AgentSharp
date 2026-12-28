@@ -50,6 +50,8 @@ public static class StatusReport
             new("Contributors", WithChain(DescribeContributors(session, session.History), whole is null ? null : DescribeContributors(session, whole.History))),
             new("Calls", WithChain(ConversationTranscript.DescribeCalls(session.History), whole is null ? null : ConversationTranscript.DescribeCalls(whole.History)), "(/call and the call tool)"),
             new("Call referrals", DescribeReferralSettings(), "(/call options; --max-referral-calls)"),
+            new("Memory folder", session.DescribeMemoryFolder()),
+            new("Last call", DescribeLastCall(session.History), "(/call isolation options)"),
             new("Sync mode", AgentFlags.SyncMode ? "on (SendAsync, non-streaming)" : "off (StreamAsync, default)"),
             new("Debug autosave", !AgentFlags.DebugAutosave ? "off" : System.Diagnostics.Debugger.IsAttached ? $"on (debugger attached, saving every {AgentFlags.DebugAutosaveMinutes} min)" : $"on (every {AgentFlags.DebugAutosaveMinutes} min; idle: no debugger attached)", "(/debug --autosave)"),
             new("Timeout (streaming)", FormatTimeout(session.Llm.StreamingTimeout)),
@@ -83,6 +85,20 @@ public static class StatusReport
             MemoryRow("Pando Intellectual memory", session.PersonaMemory == session.Memory ? null : session.PersonaMemory, session.Memory is null),
             MemoryRow("Shared memory", session.Memory, session.Memory is null),
         ];
+    }
+
+    /// <summary>What the latest call kept from the personas, read from its "Call:" record: "history off, memory off (first answer only),
+    /// file listing on"; "(no call yet)" without one. The options apply to one call, so there is no session-wide setting.</summary>
+    internal static string DescribeLastCall(ConversationHistory history)
+    {
+        var record = history.Messages.LastOrDefault(m => m.Kind == PromptKind.Hnd && m.GetText().StartsWith("Call:", StringComparison.Ordinal))?.GetText();
+        if (record is null) return "(no call yet)";
+        var settings = record.Split(". Prompt: ")[0];   // the prompt may use the same words
+        string State(string what, string name) =>
+            !settings.Contains($", no {what}", StringComparison.Ordinal) ? $"{name} on"
+            : settings.Contains($", no {what} (first answer only)", StringComparison.Ordinal) ? $"{name} off (first answer only)"
+            : $"{name} off";
+        return string.Join(", ", State("history", "history"), State("memory", "memory"), State("file listing", "file listing"));
     }
 
     /// <summary>What a plain /call does when a called persona says the prompt is not its own, and the limits on it: "delegate (up to 16 calls, depth 2, assess);

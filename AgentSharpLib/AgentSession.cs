@@ -287,6 +287,13 @@ public sealed class AgentSession
 
     private const string SessionMemory = "memory";
 
+    /// <summary>Where memory is kept, in --memory-dir's words, for /status.</summary>
+    internal string DescribeMemoryFolder() =>
+        Memory is null ? "(none: this session has no memory)"
+        : SessionMemoryInUse ? $"pando ({(_memoryDir is null ? "default" : "--memory-dir")}: in the session folder)"
+        : _memoryDir is not null ? $"{_memoryDir} (--memory-dir)"
+        : "the working directory (no session store)";
+
     // The session's shared memory is there from the start of the conversation, and a persona's from when it first takes part.
     private void EnsureSessionMemory(string? persona = null)
     {
