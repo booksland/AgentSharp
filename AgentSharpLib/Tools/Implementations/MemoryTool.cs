@@ -26,9 +26,13 @@ public class MemoryTool : ToolBase
         "gotchas) -- not for details only relevant to the current task.";
     public override ToolRiskLevel RiskLevel => ToolRiskLevel.Write;
 
+    private readonly string _defaultScope;
+
     /// <param name="persona">The persona in charge at the time of a call; none means everything is shared.</param>
-    public MemoryTool(MemoryManager memory, Func<string?>? persona = null)
+    /// <param name="privateByDefault">An entry with no scope goes to the persona's own memory, not the shared one (<c>/call --privatememory</c>).</param>
+    public MemoryTool(MemoryManager memory, Func<string?>? persona = null, bool privateByDefault = false)
     {
+        _defaultScope = privateByDefault ? "persona" : "shared";
         _memory = memory;
         _persona = persona ?? (() => null);
     }
@@ -47,8 +51,10 @@ public class MemoryTool : ToolBase
             {
                 type = "string",
                 @enum = new[] { "shared", "persona" },
-                description = "Who should see it. 'shared' (default): every Pando Intellectual, for facts about the user or the project. " +
-                              "'persona': only you, for how you do your own work."
+                description = _defaultScope == "persona"
+                    ? "Who should see it. 'persona' (default here): only you. 'shared': every Pando Intellectual, only for facts about the user or the project."
+                    : "Who should see it. 'shared' (default): every Pando Intellectual, for facts about the user or the project. " +
+                      "'persona': only you, for how you do your own work."
             }
         },
         required = new[] { "entry" }
@@ -57,7 +63,7 @@ public class MemoryTool : ToolBase
     public override async Task<ToolResult> ExecuteAsync(JsonElement input, CancellationToken ct = default)
     {
         var entry = GetRequiredString(input, "entry");
-        var scope = GetOptionalString(input, "scope") ?? "shared";
+        var scope = GetOptionalString(input, "scope") ?? _defaultScope;
         if (scope is not ("persona" or "shared"))
             return ToolResult.Error($"Unknown scope: {scope}. Use 'shared' or 'persona'.");
 

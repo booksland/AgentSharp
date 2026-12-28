@@ -189,7 +189,8 @@ public class ConversationHistory
     {
         static bool Private(ContentBlock block) =>
             block is ToolUseBlock { Name: "remember" } use && use.Input.ValueKind == JsonValueKind.Object &&
-            use.Input.TryGetProperty("scope", out var scope) && scope.ValueKind == JsonValueKind.String && scope.GetString() == "persona";
+            // No scope counts too: under --privatememory that is a private save, and elsewhere the entry is in shared memory anyway.
+            (!use.Input.TryGetProperty("scope", out var scope) || scope.ValueKind != JsonValueKind.String || scope.GetString() == "persona");
 
         var blank = JsonSerializer.SerializeToElement(new { entry = "(private memory, withheld)", scope = "persona" });
         for (var i = 0; i < _messages.Count; i++)

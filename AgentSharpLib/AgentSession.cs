@@ -777,10 +777,10 @@ public sealed class AgentSession
                 // Its own tool list: the session's "remember" would save "my own memory" to the persona in charge, not to this one.
                 var loopTools = new ToolRegistry();
                 foreach (var tool in Tools.All)
-                    loopTools.Register(tool is MemoryTool && Memory is not null ? new MemoryTool(Memory, () => key) : tool);
+                    loopTools.Register(tool is MemoryTool && Memory is not null ? new MemoryTool(Memory, () => key, privateByDefault: kept.PrivateMemory) : tool);
                 if (mayRefer)
                     loopTools.Register(new ReferTool(() => PersonaRegistry.Current, key, callerKey, (r, tct) => HandleReferralAsync(r)));
-                var loop = new AgentLoop(Llm, loopTools, Approval, systemPrompt, own, MaxTokens, MaxIterations, output, Usage,
+                var loop = new AgentLoop(labelled > 0 ? new AuthorMarkRemover(Llm) : Llm, loopTools, Approval, systemPrompt, own, MaxTokens, MaxIterations, output, Usage,
                     toolScope: new ToolScope { Persona = key, Denied = CalledPersonaDenials(kept.NoMemory || kept.NoHistory || kept.PrivateMemory) }, identityReminder: IdentityReminderFor(key))
                 {
                     Identity = new AgentIdentity(SubAgent.NewId(), name, name)   // a sub-agent in its own right: tool lines and approval prompts show "name #id"

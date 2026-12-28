@@ -671,6 +671,38 @@ public class CallTests
     }
 
     [Fact]
+    public async Task AMarkACalledPersonaCopiesOntoItsReply_IsRemoved()
+    {
+        var llm = new ByPersonaLlm(r => r.SystemPrompt.Contains("You are Ray") ? Reply("[Written by Ray Pando (you)]\n\nDitto.") : Reply("hi"));
+        var session = await Isolated(llm).WithSuperPrompt("andy").BuildAsync();
+        await session.SendAsync("hello");
+
+        var results = await session.CallAsync(["ray"], "one");
+
+        Assert.Equal("Ditto.", results.Single().Reply);
+        Assert.DoesNotContain(session.History.Messages.SelectMany(m => m.Content).OfType<AgentSharpLib.Llm.TextBlock>(), b => b.Text.Contains("[Written by"));
+    }
+
+    [Theory]
+    [InlineData("[Wri|tten by Ray Pando]|\n\nDit|to.", "Ditto.")]
+    [InlineData("[Written by A]\n[Written by B (you)]\nDitto.", "Ditto.")]
+    [InlineData("[Wri|te this down] please", "[Write this down] please")]
+    [InlineData("Plain| answer", "Plain answer")]
+    [InlineData("[Written by ", "[Written by ")]
+    public async Task TheMarkRemover_TakesOnlyMarksOffTheFront(string pieces, string expected)
+    {
+        var llm = new FakeStreamingLlmClient().Enqueue(
+            [.. pieces.Split('|').Select(p => (StreamEvent)new TextDelta(p)), new StreamDone("end_turn")]);
+        var request = new AgentSharpLib.Llm.LlmRequest { SystemPrompt = "s", Messages = [], Tools = [] };
+
+        var text = "";
+        await foreach (var evt in new AgentSharpLib.Llm.AuthorMarkRemover(llm).StreamAsync(request))
+            if (evt is TextDelta delta) text += delta.Text;
+
+        Assert.Equal(expected, text);
+    }
+
+    [Fact]
     public async Task NoMemory_LeavesMemoryOutOfTheTargetsPrompt_AndRefusesRemember_ButNoHistoryIsNotImplied()
     {
         var dir = Path.Combine(Path.GetTempPath(), "call-nomemory-" + Guid.NewGuid().ToString("N"));

@@ -142,6 +142,24 @@ public class MemoryDirTests : IDisposable
     }));
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARememberWithNoScope_IsPrivateUnderPrivateMemory_AndSharedOtherwise(bool privateMemory)
+    {
+        var llm = new FakeStreamingLlmClient()
+            .Enqueue(new ToolUseStart("t1", "remember"), new ToolInputDelta("{\"entry\":\"NO-SCOPE\"}"), new ToolUseEnd(), new StreamDone("tool_use"))
+            .Enqueue(new TextDelta("done"), new StreamDone("end_turn"));
+        var session = await new AgentBuilder().WithLlmClient(llm).WithoutProjectScan().WithSuperPrompt("andy")
+            .WithSessionManager(new SessionManager(Path.Combine(_root, "out"))).BuildAsync();
+
+        await session.CallWithToolAsync(["ray"], "one", isolation: new CallIsolation { PrivateMemory = privateMemory });
+
+        var folder = session.SessionFolder!;
+        Assert.Equal(privateMemory, File.ReadAllText(Own(folder, "ray")).Contains("NO-SCOPE"));
+        Assert.Equal(!privateMemory, File.ReadAllText(Shared(folder)).Contains("NO-SCOPE"));
+    }
+
+    [Theory]
     [InlineData("--privatememory ray hi", true, false)]
     [InlineData("--privatememory --blind ray hi", true, true)]
     [InlineData("--blind ray hi", false, true)]
