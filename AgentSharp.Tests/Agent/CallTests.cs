@@ -480,13 +480,14 @@ public class CallTests
     [Fact]
     public async Task TheApprovalPrompt_NamesThePersonaAsking_ForTheCurrentPersonaAndForACalledOne()
     {
-        var llm = new ByPersonaLlm(r => ToolAnswered(r) ? Reply("done")
+        // Only the latest message counts: the called one has Andy's tool result further back in its copy of the conversation.
+        var llm = new ByPersonaLlm(r => r.Messages[^1].Content.OfType<AgentSharpLib.Llm.ToolResultBlock>().Any() ? Reply("done")
             : [new ToolUseStart("t1", "run_shell"), new ToolInputDelta("{\"command\":\"echo hi\"}"), new ToolUseEnd(), new StreamDone("tool_use")]);
         var prompt = new RecordingPrompt();
         var session = await Isolated(llm).WithSuperPrompt("andy").WithApprovalPrompt(prompt).BuildAsync();
 
         await session.SendAsync("run it");
-        await session.CallAsync(["donald"], "run it too", isolation: new CallIsolation(NoHistory: true, NoMemory: true));   // no history: Andy's tool result is not in its copy
+        await session.CallAsync(["donald"], "run it too");
 
         Assert.Collection(prompt.Agents,
             first => Assert.Equal("main (Andy Pando)", first),

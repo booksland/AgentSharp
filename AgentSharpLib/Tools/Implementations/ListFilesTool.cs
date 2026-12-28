@@ -75,7 +75,7 @@ public class ListFilesTool : ToolBase
             // Directories
             foreach (var dir in Directory.GetDirectories(path, "*", enumOptions))
             {
-                if (PathFilter.ShouldSkip(dir, path))
+                if (PathFilter.ShouldSkip(dir, path) || ToolWorkingDirectory.IsWithheld(dir))
                     continue;
                 entries.Add($"[DIR] {Path.GetRelativePath(path, dir)}/");
             }
@@ -83,7 +83,7 @@ public class ListFilesTool : ToolBase
             // Files matching pattern
             foreach (var file in Directory.GetFiles(path, pattern, enumOptions))
             {
-                if (PathFilter.ShouldSkip(file, path))
+                if (PathFilter.ShouldSkip(file, path) || ToolWorkingDirectory.IsWithheld(file))
                     continue;
                 var size = new FileInfo(file).Length;
                 entries.Add($"      {Path.GetRelativePath(path, file)} ({FormatSize(size)})");

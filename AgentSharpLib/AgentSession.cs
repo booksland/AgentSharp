@@ -460,10 +460,25 @@ public sealed class AgentSession
 
     /// <summary>What a called persona may not use: handing off and calling (it only answers, or refers). They are
     /// not in its tool list; if it asks for one anyway it is told why.</summary>
-    private static IReadOnlyDictionary<string, string> CalledPersonaDenials()
+    private static IReadOnlyDictionary<string, string> CalledPersonaDenials(bool restricted)
     {
         var denied = new Dictionary<string, string> { ["handoff"] = HandoffQueue.CalledMessage, ["call"] = HandoffQueue.CalledMessage };
+        if (restricted) denied["run_shell"] = ToolWorkingDirectory.WithheldMessage;
         return denied;
+    }
+
+    // What a persona asked without memory or history may not read: the output root (every session's memory, histories, transcripts and
+    // personas' files), ~/.agentsharp and the memory files of --memory-dir. Null when it was asked with both.
+    private Func<string, bool>? WithheldFrom(CallIsolation kept)
+    {
+        if (!kept.NoMemory && !kept.NoHistory) return null;
+        var folders = new List<string> { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".agentsharp") };
+        if (Sessions is not null) folders.Add(Sessions.Root);
+        var memoryDir = SessionMemoryInUse || _memoryDir is null ? null : Path.GetFullPath(_memoryDir);
+        return path => folders.Any(folder => ToolWorkingDirectory.IsWithin(path, folder))
+                       || (memoryDir is not null && ToolWorkingDirectory.IsWithin(path, memoryDir) &&
+                           Path.GetFileName(path).StartsWith("MEMORY", StringComparison.OrdinalIgnoreCase) &&
+                           path.EndsWith(".md", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>The group (world, women, ...) whose personas, leaving out the caller, are exactly those called, or null.</summary>
@@ -725,7 +740,7 @@ public sealed class AgentSession
                 reason = PersonaIds.Display(reason);
                 if (ownFolder is not null)
                     reason += $". Your own output folder is {ownFolder}: files you write by a relative path go there and your shell commands start there, " +
-                              $"so write your files there. The project is in {Project.WorkingDirectory} (give it as working_directory to run a command on it)";
+                              $"so write your files there. It is made when a file is first written in it, so do not look for it before then. The project is in {Project.WorkingDirectory} (give it as working_directory to run a command on it)";
                 var contextReason = mayRefer ? reason + ". If the prompt is not yours, say so with the refer tool (naming who it belongs with) instead of answering it" : reason;
                 var systemPrompt = new SystemPromptBuilder(kept.NoFiles ? Project.WithoutFileTree() : Project, kept.NoMemory ? null : Memory, key, offerHandoff: false,   // a called persona only answers: no handoff catalog to tempt it
                     handoffContext: HandoffContextText(callerKey, callerName, key, contextReason, returning: false), returnTo: null, handoffStack: stackKeys).Build();   // no "return" to offer: the call hands control back itself
@@ -740,7 +755,7 @@ public sealed class AgentSession
                 if (mayRefer)
                     loopTools.Register(new ReferTool(() => PersonaRegistry.Current, key, callerKey, (r, tct) => HandleReferralAsync(r)));
                 var loop = new AgentLoop(Llm, loopTools, Approval, systemPrompt, own, MaxTokens, MaxIterations, output, Usage,
-                    toolScope: new ToolScope { Persona = key, Denied = CalledPersonaDenials() }, identityReminder: IdentityReminderFor(key))
+                    toolScope: new ToolScope { Persona = key, Denied = CalledPersonaDenials(kept.NoMemory || kept.NoHistory) }, identityReminder: IdentityReminderFor(key))
                 {
                     Identity = new AgentIdentity(SubAgent.NewId(), name, name)   // a sub-agent in its own right: tool lines and approval prompts show "name #id"
                 };
@@ -765,6 +780,7 @@ public sealed class AgentSession
                 string reply;
                 var subAgents = SubAgentLog.Begin();
                 using var workingFolder = ToolWorkingDirectory.Use(ownFolder, editsProject: false);
+                using var withheld = ToolWorkingDirectory.Withhold(WithheldFrom(kept));   // set either way: a delegated one is not held to its referrer's
                 try
                 {
                     reply = await (AgentFlags.SyncMode

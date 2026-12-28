@@ -83,7 +83,7 @@ public class SubAgent
 
     private static string FolderNote(string folder) =>
         $"Your own output folder is {folder}: files you write by a relative path go there and your shell commands start there. " +
-        "Create your files there, not in your caller's folder.";
+        "Create your files there, not in your caller's folder. It is made when a file is first written in it, so do not look for it before then.";
 
     /// <summary>
     /// A folder beneath the caller's output folder, named for the sub-agent ("-2" and so on if that is taken). It is only chosen here:

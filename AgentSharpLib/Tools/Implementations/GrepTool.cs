@@ -145,6 +145,8 @@ public class GrepTool : ToolBase
 
             foreach (var file in files)
             {
+                if (ToolWorkingDirectory.IsWithheld(file)) continue;
+
                 ct.ThrowIfCancellationRequested();
 
                 var rel = isFile ? Path.GetFileName(file) : Path.GetRelativePath(searchPath, file);

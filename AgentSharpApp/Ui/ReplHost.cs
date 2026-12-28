@@ -1059,7 +1059,8 @@ public class ReplHost
             var output = SanitizeForTerminal(result.Output);
             if (result.IsError)
             {
-                AnsiConsole.MarkupLine($"[red]  Error: {Markup.Escape(TruncateForDisplay(output))}[/]");
+                // Orange, not red: a tool's error goes back to the model, which carries on. Red is for what stops a turn.
+                AnsiConsole.MarkupLine($"[orange1]  Error: {Markup.Escape(TruncateForDisplay(output))}[/]");
             }
             else
             {

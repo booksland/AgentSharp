@@ -43,6 +43,8 @@ public partial class RunShellTool : ToolBase
     public override async Task<ToolResult> ExecuteAsync(JsonElement input, CancellationToken ct = default)
     {
         var command = GetRequiredString(input, "command");
+        if (ToolWorkingDirectory.Restricted)   // a shell could read anything
+            return ToolResult.Error(ToolWorkingDirectory.WithheldMessage);
         var workingDir = GetOptionalString(input, "working_directory") is { } asked
             ? ToolWorkingDirectory.ResolveExisting(asked)
             : ToolWorkingDirectory.Current;

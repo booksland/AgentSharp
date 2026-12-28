@@ -11,6 +11,37 @@ public static class ToolWorkingDirectory
 {
     private static readonly AsyncLocal<string?> Own = new();
     private static readonly AsyncLocal<bool> EditsProject = new();
+    private static readonly AsyncLocal<Func<string, bool>?> Withheld = new();
+
+    /// <summary>What a tool says when asked for something this conversation may not read.</summary>
+    public const string WithheldMessage = "Not available in this answer: it was asked for without memory or history, so earlier memory, " +
+                                          "transcripts and other personas' files cannot be read, and no shell command can be run.";
+
+    /// <summary>True while this conversation has something it may not read (see <see cref="Withhold"/>).</summary>
+    public static bool Restricted => Withheld.Value is not null;
+
+    /// <summary>Keeps the files <paramref name="hidden"/> answers true for (by full path) from being read, listed or searched in this async
+    /// flow, sub-agents included, until the result is disposed; this conversation's own output folder stays readable. Null lifts it.</summary>
+    public static IDisposable Withhold(Func<string, bool>? hidden)
+    {
+        var previous = Withheld.Value;
+        Withheld.Value = hidden;
+        return new Both(new Nothing(), () => Withheld.Value = previous);
+    }
+
+    /// <summary>True if this conversation may not read <paramref name="fullPath"/>.</summary>
+    public static bool IsWithheld(string fullPath) =>
+        Withheld.Value is { } hidden && !(Own.Value is { } own && IsWithin(fullPath, own)) && hidden(fullPath);
+
+    /// <summary>True if <paramref name="path"/> is <paramref name="folder"/> or lies beneath it.</summary>
+    public static bool IsWithin(string path, string folder) =>
+        (Path.TrimEndingDirectorySeparator(path) + Path.DirectorySeparatorChar)
+            .StartsWith(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    private sealed class Nothing : IDisposable
+    {
+        public void Dispose() { }
+    }
 
     /// <summary>This conversation's own output folder, or null when it has none.</summary>
     public static string? OwnFolder => Own.Value;
@@ -71,7 +102,14 @@ public static class ToolWorkingDirectory
 
     /// <summary>The full path to read, list, search or edit: in this conversation's own folder if it exists there, else in the
     /// project, else (not found) in its own folder. "." is the project, which holds the own folder too.</summary>
+    /// <exception cref="UnauthorizedAccessException">The path is one this conversation may not read.</exception>
     public static string ResolveExisting(string path)
+    {
+        var found = Find(path);
+        return IsWithheld(found) ? throw new UnauthorizedAccessException(WithheldMessage) : found;
+    }
+
+    private static string Find(string path)
     {
         if (Own.Value is null) return Path.GetFullPath(path);
         var own = ResolveForWrite(path);

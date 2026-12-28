@@ -1,3 +1,4 @@
+using AgentSharpLib.Tools;
 using AgentSharpLib;
 using AgentSharpLib.Llm;
 using AgentSharpLib.Memory;
@@ -79,6 +80,42 @@ public class MemoryDirTests : IDisposable
         var folder = session.SessionFolder!;
         Assert.Contains("RAY-SAYS", File.ReadAllText(Own(folder, "ray")));
         Assert.DoesNotContain("RAY-SAYS", File.ReadAllText(Own(folder, "andy")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnAnswerAskedForWithoutMemory_CannotReadItWithItsTools(bool noMemory)
+    {
+        var llm = new FakeStreamingLlmClient().Enqueue(new TextDelta("ok"), new StreamDone("end_turn"));
+        var session = await new AgentBuilder().WithLlmClient(llm).WithoutProjectScan().WithSuperPrompt("andy")
+            .WithSessionManager(new SessionManager(Path.Combine(_root, "out"))).BuildAsync();
+        await session.CallWithToolAsync(["ray"], "first");
+
+        var shared = Shared(session.SessionFolder!);
+        File.AppendAllText(shared, "SECRET-FROM-BEFORE\n");
+        var args = System.Text.Json.JsonSerializer.Serialize(new { path = shared });
+        llm.Enqueue(new ToolUseStart("t1", "read_file"), new ToolInputDelta(args), new ToolUseEnd(), new StreamDone("tool_use"))
+           .Enqueue(new TextDelta("done"), new StreamDone("end_turn"));
+
+        await session.CallWithToolAsync(["ray"], "one", isolation: new CallIsolation(NoMemory: noMemory));
+
+        var seen = string.Join("\n", llm.Requests[^1].Messages.SelectMany(m => m.Content).OfType<ToolResultBlock>().Select(r => r.Content));
+        Assert.Equal(!noMemory, seen.Contains("SECRET-FROM-BEFORE"));
+        Assert.Equal(noMemory, seen.Contains(ToolWorkingDirectory.WithheldMessage));
+        Assert.False(ToolWorkingDirectory.Restricted);
+    }
+
+    [Fact]
+    public void Withheld_LeavesTheOwnFolderReadable()
+    {
+        var own = Path.Combine(_root, "out", "s", "ray", "1");
+        using var folder = ToolWorkingDirectory.Use(own);
+        using var withheld = ToolWorkingDirectory.Withhold(p => ToolWorkingDirectory.IsWithin(p, Path.Combine(_root, "out")));
+
+        Assert.False(ToolWorkingDirectory.IsWithheld(Path.Combine(own, "a.txt")));
+        Assert.True(ToolWorkingDirectory.IsWithheld(Path.Combine(_root, "out", "s", "memory", "MEMORY.md")));
+        Assert.Throws<UnauthorizedAccessException>(() => ToolWorkingDirectory.ResolveExisting(Path.Combine(_root, "out", "s")));
     }
 
     [Fact]
