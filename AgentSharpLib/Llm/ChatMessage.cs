@@ -100,6 +100,13 @@ public record ChatMessage
     [JsonIgnore]
     public int? Number { get; init; }
 
+    /// <summary>A command line the user typed (/repeat, /clear, /memory clear, /sync) that changes what happens next: it is a prompt
+    /// with a number of its own, but it is never sent to a provider.</summary>
+    public bool LocalOnly { get; init; }
+
+    /// <summary>Whether a request to a provider includes this message.</summary>
+    public bool IsSent => !LocalOnly && !Kind.IsLocalRecord();
+
     /// <summary>An assistant-role record that /trim ran, so /save and transcripts show where history was dropped.</summary>
     public static ChatMessage AssistantCompaction(string text) => AssistantText(text) with { Kind = PromptKind.Cmp };
 

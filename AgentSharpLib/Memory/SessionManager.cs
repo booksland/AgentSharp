@@ -359,7 +359,7 @@ public class SessionManager
             else if (chatMsg.Content.Any(b => b is ToolResultBlock))
                 history.AddRestored(ChatMessage.ToolResults(chatMsg.Content.OfType<ToolResultBlock>()) with { Timestamp = chatMsg.Timestamp });
             else
-                history.AddRestored(ChatMessage.UserText(chatMsg.GetText(), chatMsg.Kind) with { Timestamp = chatMsg.Timestamp, Number = chatMsg.Number });
+                history.AddRestored(ChatMessage.UserText(chatMsg.GetText(), chatMsg.Kind) with { Timestamp = chatMsg.Timestamp, Number = chatMsg.Number, LocalOnly = chatMsg.LocalOnly });
         }
 
         history.RestoreOffsets(promptOffset, turnOffset);
@@ -730,6 +730,7 @@ public class SessionManager
         Role = msg.Role,
         Timestamp = msg.Timestamp,
         Number = msg.Number,
+        LocalOnly = msg.LocalOnly ? true : null,
         Kind = IsUserText(msg) || msg.Kind is PromptKind.Err || msg.Kind.IsLocalRecord() ? msg.Kind.ToCode() : null,
         Content = msg.Content.Select(SerializeContentBlock).ToList()
     };
@@ -780,7 +781,7 @@ public class SessionManager
             }
         }
 
-        return new ChatMessage { Role = msg.Role, Content = blocks, Timestamp = msg.Timestamp, Kind = PromptKinds.Parse(msg.Kind), Number = msg.Number };
+        return new ChatMessage { Role = msg.Role, Content = blocks, Timestamp = msg.Timestamp, Kind = PromptKinds.Parse(msg.Kind), Number = msg.Number, LocalOnly = msg.LocalOnly == true };
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -833,6 +834,8 @@ public record SerializedMessage
     public string? Kind { get; init; }
     /// <summary>See <see cref="ChatMessage.Number"/>; absent on anything that is not a prompt and in older sessions.</summary>
     public int? Number { get; init; }
+    /// <summary>See <see cref="ChatMessage.LocalOnly"/>; absent unless true.</summary>
+    public bool? LocalOnly { get; init; }
     public required List<JsonElement> Content { get; init; }
 }
 

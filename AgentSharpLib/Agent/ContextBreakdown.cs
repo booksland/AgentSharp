@@ -32,7 +32,7 @@ public sealed record ContextBreakdown(
         for (var i = 0; i < messages.Count; i++)
         {
             var m = messages[i];
-            if (m.Kind.IsLocalRecord()) continue;   // never sent, so worth no tokens
+            if (!m.IsSent) continue;   // never sent, so worth no tokens
 
             foreach (var block in m.Content)
             {

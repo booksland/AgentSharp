@@ -995,7 +995,7 @@ public class AgentLoop
     {
         SystemPrompt = _systemPrompt,
         // A /trim, handoff or /status record is local bookkeeping for saves and transcripts, not part of the conversation.
-        Messages = WithIdentityReminder(WithCompactionNote(MergeConsecutiveUserText(_history.Messages.Where(m => !m.Kind.IsLocalRecord()).ToList()))),
+        Messages = WithIdentityReminder(WithCompactionNote(MergeConsecutiveUserText(_history.Messages.Where(m => m.IsSent).ToList()))),
         Tools = _toolScope is null ? _tools.GetDefinitions() : _tools.GetDefinitions(_toolScope.Permits),
         MaxTokens = _maxTokens
     };

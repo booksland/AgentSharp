@@ -2,20 +2,12 @@ namespace AgentSharpLib;
 
 /// <summary>
 /// A parsed "/repeat [n] &lt;string&gt;": run <see cref="Line"/> <see cref="Times"/> times, one after another, each time as if it had
-/// been typed at the prompt. The line is a prompt or one of the commands in <see cref="Commands"/>. The /repeat line itself goes on the
-/// record ahead of the runs (see <see cref="Record"/>): a local entry that takes no prompt number and is never sent to a provider.
+/// been typed at the prompt. The line is a prompt or one of the commands in <see cref="Commands"/>. The /repeat line itself is recorded ahead
+/// of the runs as a numbered command line that is never sent to a provider (see <see cref="Agent.ConversationHistory.AddCommand"/>).
 /// </summary>
 public sealed record RepeatRequest(int Times, string Line)
 {
     public const int DefaultTimes = 2;
-
-    /// <summary>What the record of a /repeat line starts with.</summary>
-    public const string RecordPrefix = "Repeat: ";
-
-    /// <summary>Records the typed line ("/repeat 3 /call ...") in <paramref name="history"/>; call it before the first run, so that
-    /// a transcript shows it there and lists it with the questions.</summary>
-    public static void Record(Agent.ConversationHistory history, string typedCommand) =>
-        history.AddHandoffRecord(RecordPrefix + typedCommand.Trim());
 
     /// <summary>What <see cref="MaxTimes"/> is unless the app is told otherwise.</summary>
     public const int DefaultMaxTimes = 25;

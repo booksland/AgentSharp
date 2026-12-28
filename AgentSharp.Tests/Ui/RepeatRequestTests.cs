@@ -107,25 +107,30 @@ public class RepeatRequestTests
     }
 
     [Fact]
-    public void Record_ShowsInTheTranscript_AheadOfTheRuns_AndInTheQuestionList()
+    public async Task ACommandLine_TakesAPromptNumber_IsListedFirst_SurvivesASave_AndIsNeverSent()
     {
         var history = new AgentSharpLib.Agent.ConversationHistory();
-        RepeatRequest.Record(history, "/repeat 3 tell a joke");
+        history.AddCommand("/repeat 3 tell a joke");
+        Assert.False(history.HasConversation);
         history.AddUserMessage("tell a joke");
+
+        Assert.Equal(2, history.QuestionCount);
+        Assert.Equal([false, true], history.Messages.Select(m => m.IsSent));
+
         var dir = Path.Combine(Path.GetTempPath(), "repeat-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try
         {
-            // Still there with --nohandoff, which drops only handoff and return entries.
-            var path = AgentSharpLib.Transcripts.ConversationTranscript.Write(history, "prompt", dir, "t.md",
-                options: new AgentSharpLib.Transcripts.TranscriptOptions(OmitHandoffs: true));
-            var text = File.ReadAllText(path);
+            var sessions = new AgentSharpLib.Memory.SessionManager(dir);
+            var id = await sessions.SaveAsync(history, "cmd");
+            var loaded = await sessions.LoadAsync(id!);
+            Assert.Equal([false, true], loaded!.Messages.Select(m => m.IsSent));
 
-            Assert.Equal(1, history.QuestionCount);   // the record takes no prompt number
-            var listed = text.IndexOf("- **H1** /repeat 3 tell a joke", StringComparison.Ordinal);
+            var text = File.ReadAllText(AgentSharpLib.Transcripts.ConversationTranscript.Write(loaded, "prompt", dir, "t.md"));
+            var listed = text.IndexOf("- **Q1** /repeat 3 tell a joke", StringComparison.Ordinal);
             Assert.True(listed > 0);
-            Assert.True(listed < text.IndexOf("- **Q1**", StringComparison.Ordinal));
-            Assert.True(text.IndexOf("Repeat: /repeat 3 tell a joke", StringComparison.Ordinal) < text.IndexOf("## Q1", StringComparison.Ordinal));
+            Assert.True(listed < text.IndexOf("- **Q2** tell a joke", StringComparison.Ordinal));
+            Assert.DoesNotContain("## A1", text);   // the command has no answer of its own
         }
         finally { Directory.Delete(dir, true); }
     }

@@ -206,7 +206,7 @@ public class ReplHost
                 : $"[red]Error:[/] {Markup.Escape(error)}");
             return;
         }
-        RepeatRequest.Record(_session.History, "/repeat " + argument);
+        _session.History.AddCommand("/repeat " + argument);
         var done = await repeat!.RunAsync(async line =>
         {
             if (ct.IsCancellationRequested) return false;
@@ -582,7 +582,7 @@ public class ReplHost
                 // The checkpoint is skipped when a /save just ran and nothing has been added since. Either way the
                 // status is listed and recorded first, for the record.
                 var alreadySaved = ReferenceEquals(_lastSavedHistory, _session.History) && _lastSavedCount == _session.History.Count;
-                if (_session.History.Count > 0
+                if (_session.History.HasConversation
                     && !await SaveAsync(null, ct, recordStatus: true, checkpoint: !alreadySaved))
                 {
                     AnsiConsole.MarkupLine("[yellow]Not exiting: the session was not saved. Type /exit to try again, or press Ctrl+C at the prompt to quit without saving.[/]");
@@ -637,6 +637,7 @@ public class ReplHost
 
             case CommandType.Sync:
                 AgentFlags.SyncMode = !AgentFlags.SyncMode;
+                _session.History.AddCommand("/sync");
                 AnsiConsole.MarkupLine(AgentFlags.SyncMode
                     ? "[bold]SyncMode:[/] on (using SendAsync, non-streaming)"
                     : "[bold]SyncMode:[/] off (using StreamAsync, default)");
@@ -668,7 +669,7 @@ public class ReplHost
                         SystemPromptBuilder.ResolveSuperPrompt(clearParts[0]); // validate before saving anything
                     // Keep the conversation being cleared, with a transcript, automatically: no checkpoint prompt, no model call.
                     // Skipped when there is nothing to keep. A failed save stops the clear, which would otherwise lose the history.
-                    if (_session.History.Count > 0 && _session.AutoSave("clear", withTranscript: true) is { } clearSaved)
+                    if (_session.History.HasConversation && _session.AutoSave("clear", withTranscript: true) is { } clearSaved)
                     {
                         AnsiConsole.MarkupLine(clearSaved.Error is null ? $"[green]{Markup.Escape(clearSaved.Describe())}[/]" : $"[yellow]{Markup.Escape(clearSaved.Describe())}[/]");
                         if (!clearSaved.Saved)
@@ -678,6 +679,7 @@ public class ReplHost
                         }
                     }
                     _session.Reset(clearParts.Length == 0 ? null : clearParts[0]);
+                    _session.History.AddCommand($"/clear {command.Argument}");   // prompt 1 of the new conversation
                 }
                 catch (ArgumentException ex)
                 {
@@ -841,7 +843,7 @@ public class ReplHost
                 }
                 // Keep the conversation being replaced, with a transcript, automatically: no checkpoint prompt, no model call.
                 // Skipped only when it is empty; otherwise always a new save, even if a /save just ran. A failed save stops the load.
-                if (_session.History.Count > 0
+                if (_session.History.HasConversation
                     && _session.AutoSave("load", withTranscript: true) is { } loadSaved)
                 {
                     AnsiConsole.MarkupLine(loadSaved.Error is null ? $"[green]{Markup.Escape(loadSaved.Describe())}[/]" : $"[yellow]{Markup.Escape(loadSaved.Describe())}[/]");
@@ -985,7 +987,9 @@ public class ReplHost
                 else if (command.Argument is "clear" or "clear shared")
                 {
                     var target = command.Argument == "clear" ? own : shared;
-                    AnsiConsole.MarkupLine(target.Clear()
+                    var cleared = target.Clear();
+                    if (cleared) _session.History.AddCommand($"/memory {command.Argument}");
+                    AnsiConsole.MarkupLine(cleared
                         ? $"[green]Cleared {Markup.Escape(Path.GetFileName(target.FilePath))}.[/]"
                         : $"[dim]{Markup.Escape(Path.GetFileName(target.FilePath))} has nothing to clear.[/]");
                 }
@@ -1323,7 +1327,7 @@ public class ReplHost
             .AddRow("/abort", "(also /exit --abort) Quit at once without the save /exit does: no checkpoint, session or .docx transcript (anything saved earlier stays)")
             .AddRow("/call [[--delegate [[N]]]] [[--depth M]] [[--assess|--handback]] | [[--follow [[N]]]] | [[--noreferral]]  [[--noparallel]] [[--nohistory]] [[--nomemory]] [[--nofiles]] [[--blind]] <personas> <prompt>", $"Put the prompt to each listed Pando Intellectual (nicknames, aliases or groups) at the same time, each starting from the conversation as it is now and independent of the others; at most {AgentSession.MaxParallelCalls} answer at a time. Each prompt and answer is recorded in the history and control returns to the caller. --noparallel runs them one after another (for testing). --nohistory starts them with no conversation history (only the prompt), --nomemory with no memory (shared or their own, and no remember tool); --nofiles leaves the listing of the local files in the working folder out of their system prompt; the three are independent and --blind is all three. When one says the prompt is not its own and names another (the refer tool), by default it calls that one itself and assesses the answer (--delegate [[N]], total 16; --depth M, default 2; --handback hands the answer back as it is); --follow [[N]] has you call the referred ones after everyone has answered (total 16); --noreferral only shows the referral. The three are exclusive. The model's call tool is limited to Connie")
             .AddRow("  /call groups", Markup.Escape(PersonaGroups.Summary) + ". The location groups follow the time zone each superprompt states; a group leaves out the caller")
-            .AddRow("/repeat [[n]] <prompt | /call ...>", "Run the prompt or /call command n times (default 2; at most 25, or what --max-repeat says), one after another, each shown and recorded as if typed (the /repeat line is recorded ahead of them); Ctrl+C or a failed run stops the rest. No other command can be repeated yet")
+            .AddRow("/repeat [[n]] <prompt | /call ...>", "Run the prompt or /call command n times (default 2; at most 25, or what --max-repeat says), one after another, each shown and recorded as if typed (the /repeat line is recorded ahead of them, with a prompt number of its own); Ctrl+C or a failed run stops the rest. No other command can be repeated yet")
             .AddRow("/return [[reason]]", "Hand the conversation back to the Pando Intellectual that handed it over (the same history continues); shows the handoff stack. The stack is saved with /save and restored by /load")
             .AddRow("/save [[id]] [[--tools]] [[--thinking|--no-thinking]] [[--chain]] [[--memory]] [[--nohandoff]]", "Send a \"Checkpoint (/save)\" prompt, wait for the reply, then save the conversation (and a .docx transcript; without an id it is named <persona>-saved-<time>; the flags shape the transcript only)")
             .AddRow("/load, /resume <id|n>", "Continue a saved conversation, by id or by its number in the last /sessions list (sends a \"Resumed (/load)\" prompt and shows the reply)")

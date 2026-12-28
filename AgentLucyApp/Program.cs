@@ -147,7 +147,7 @@ while (running)
                 // The checkpoint is skipped when a /save just ran and nothing has been added since. Either way the
                 // status is listed and recorded first, for the record.
                 var alreadySaved = ReferenceEquals(lastSavedHistory, lucy.History) && lastSavedCount == lucy.History.Count;
-                if (lucy.History.Count > 0 && !(alreadySaved ? await AddStatusToLastSaveAsync() : await SaveAsync(null, recordStatus: true)))
+                if (lucy.History.HasConversation && !(alreadySaved ? await AddStatusToLastSaveAsync() : await SaveAsync(null, recordStatus: true)))
                 {
                     Console.WriteLine("Not exiting: the session was not saved. Type /exit to try again, or press Ctrl+C at the prompt to quit without saving.");
                     break;
@@ -168,6 +168,7 @@ while (running)
                 try
                 {
                     lucy.Reset(clearParts.Length == 0 ? null : clearParts[0]);
+                    lucy.History.AddCommand($"/clear {argument}");   // prompt 1 of the new conversation
                 }
                 catch (ArgumentException ex)
                 {
@@ -345,6 +346,7 @@ while (running)
 
             case "/sync":
                 AgentFlags.SyncMode = !AgentFlags.SyncMode;
+                lucy.History.AddCommand("/sync");
                 Console.WriteLine(AgentFlags.SyncMode
                     ? "SyncMode: on (non-streaming replies)"
                     : "SyncMode: off (streaming replies, default)");
@@ -464,7 +466,7 @@ async Task RunRepeatAsync(string? argument)
         Console.WriteLine(error ?? $"Usage: {RepeatRequest.Usage}");
         return;
     }
-    RepeatRequest.Record(lucy.History, "/repeat " + argument);
+    lucy.History.AddCommand("/repeat " + argument);
     var done = await repeat!.RunAsync(async line =>
     {
         WritePrompt();
@@ -806,7 +808,9 @@ void HandleMemory(string? argument)
         return;
     }
     var name = Path.GetFileName(target.FilePath);
-    Console.WriteLine(target.Clear() ? $"Cleared {name}." : $"{name} has nothing to clear.");
+    var cleared = target.Clear();
+    if (cleared) lucy.History.AddCommand($"/memory {argument}");
+    Console.WriteLine(cleared ? $"Cleared {name}." : $"{name} has nothing to clear.");
 }
 
 // The abstract, summary and key points for a transcript: one model call. If it fails the transcript is written without them.
@@ -853,7 +857,7 @@ static void PrintHelp(string agentName)
                                             --depth M; --handback), or you do after everyone answered (--follow [N], 16), or nothing happens (--noreferral).
                                             Groups: {PersonaGroups.Summary}
           /repeat [n] <prompt | /call ...>  Run the prompt or /call command n times (default 2; at most 25, or what --max-repeat says), one after another,
-                                            each shown and recorded as if typed, after the /repeat line itself; Ctrl+C or a failed run stops the rest. No other command can be repeated yet
+                                            each shown and recorded as if typed, after the /repeat line itself, which takes a prompt number; Ctrl+C or a failed run stops the rest. No other command can be repeated yet
           /handoff <persona> [prompt]       Hand this conversation, with its history, to another persona, then submit the optional prompt to it
           /return [reason]                  Hand it back to the persona that handed it over (the stack is saved with /save)
           /trim -N | +N | N              Drop the oldest turns making up at least N% of the estimated tokens (-N), or keep the most recent turns making up at least N% (+N or N)

@@ -75,7 +75,7 @@ public class ConversationHistory
     private int _countAtRecord = -1;
 
     /// <summary>How many messages would be sent to a provider: the history less the local records (/trim, handoff, /status), which change nothing the provider counts.</summary>
-    private int SentCount => _messages.Count(m => !m.Kind.IsLocalRecord());
+    private int SentCount => _messages.Count(m => m.IsSent);
 
     /// <summary>
     /// How big the conversation is in tokens: the provider's own count of the last request when nothing
@@ -119,6 +119,13 @@ public class ConversationHistory
 
     public void AddUserMessage(string text, PromptKind kind = PromptKind.Std)
         => Add(ChatMessage.UserText(text, kind));
+
+    /// <summary>Records a command line that changes what happens next, as a numbered prompt that is never sent (see <see cref="ChatMessage.LocalOnly"/>).</summary>
+    public void AddCommand(string commandLine)
+        => Add(ChatMessage.UserText(commandLine.Trim()) with { LocalOnly = true });
+
+    /// <summary>Whether there is anything besides recorded command lines, so worth saving automatically.</summary>
+    public bool HasConversation => _messages.Any(m => !m.LocalOnly);
 
     public void AddCompactionNote(string text)
         => Add(ChatMessage.AssistantCompaction(text));

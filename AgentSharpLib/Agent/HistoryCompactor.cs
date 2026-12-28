@@ -146,7 +146,7 @@ public static class HistoryCompactor
     private static double EstimateMessageTokens(ChatMessage message)
     {
         // A /trim, handoff or /status record is never sent, so it is worth no tokens.
-        if (message.Kind.IsLocalRecord()) return 0;
+        if (!message.IsSent) return 0;
 
         double tokens = 0;
         foreach (var block in message.Content)

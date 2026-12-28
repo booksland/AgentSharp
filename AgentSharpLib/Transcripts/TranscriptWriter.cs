@@ -199,7 +199,7 @@ internal static class TranscriptWriter
     };
 
     /// <summary>
-    /// A Markdown list of the prompts the user typed, and of the /repeat lines ahead of their runs, from <paramref name="start"/> on, leaving out go-aheads such as
+    /// A Markdown list of the prompts the user typed, from <paramref name="start"/> on, leaving out go-aheads such as
     /// "go", "continue" and "yes"; empty if none are left. A long prompt is listed by its whole first paragraph, with
     /// an ellipsis to say there is more under its own heading.
     /// </summary>
@@ -209,13 +209,6 @@ internal static class TranscriptWriter
         var lines = new List<string>();
         for (var i = start; i < qaPairs.Count; i++)
         {
-            if (kinds is not null && i < kinds.Count && kinds[i] == PromptKind.Hnd
-                && qaPairs[i].Question.StartsWith(RepeatRequest.RecordPrefix, StringComparison.Ordinal))
-            {
-                var command = Regex.Replace(qaPairs[i].Question[RepeatRequest.RecordPrefix.Length..].Trim(), @"\s*\n\s*", " ");
-                lines.Add($"- **{PromptLabel(kinds, i, firstNumber, numbers)}** {command}");
-                continue;
-            }
             if (kinds is not null && i < kinds.Count && kinds[i] != PromptKind.Std) continue;
 
             // Without the "ray> " that says which persona it was typed to.
@@ -253,11 +246,11 @@ internal static class TranscriptWriter
         kinds is not null && index < kinds.Count && kinds[index] == PromptKind.Sts;
 
     /// <summary>
-    /// A typed command the session recorded as the caller's prompt (/call, /handoff, /return, /trim; /compact in older sessions): what answers it is the records and turns
+    /// A typed command the session recorded as the caller's prompt (/call, /handoff, /return, /trim, /repeat, /clear, /memory clear, /sync; /compact in older sessions): what answers it is the records and turns
     /// after it, not a reply of its own, so it gets no answer heading and no "(no response)".
     /// </summary>
     private static bool IsUnansweredCommand(string question, IReadOnlyList<AnswerSegment> segments) =>
-        segments.Count == 0 && System.Text.RegularExpressions.Regex.IsMatch(question, @"^\S+> /(call|handoff|return|trim|compact)\b");
+        segments.Count == 0 && System.Text.RegularExpressions.Regex.IsMatch(question, @"^(\S+> )?/(call|handoff|return|trim|compact|repeat|clear|cls|memory|mem|sync)\b");
 
     private static bool IsError(IReadOnlyList<PromptKind>? kinds, int index) =>
         kinds is not null && index < kinds.Count && (kinds[index] == PromptKind.Err || kinds[index].IsLocalRecord());
