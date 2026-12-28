@@ -88,11 +88,11 @@ public static class StatusReport
     }
 
     /// <summary>What the latest call kept from the personas, read from its "Call:" record: "history off, memory off (first answer only),
-    /// file listing on"; "(no call yet)" without one. The options apply to one call, so there is no session-wide setting.</summary>
+    /// file listing on"; the defaults without one. The options apply to one call, so there is no session-wide setting.</summary>
     internal static string DescribeLastCall(ConversationHistory history)
     {
         var record = history.Messages.LastOrDefault(m => m.Kind == PromptKind.Hnd && m.GetText().StartsWith("Call:", StringComparison.Ordinal))?.GetText();
-        if (record is null) return "(no call yet)";
+        if (record is null) return "history on, memory on, file listing on (defaults; no call yet)";
         var settings = record.Split(". Prompt: ")[0];   // the prompt may use the same words
         string State(string what, string name) =>
             !settings.Contains($", no {what}", StringComparison.Ordinal) ? $"{name} on"
