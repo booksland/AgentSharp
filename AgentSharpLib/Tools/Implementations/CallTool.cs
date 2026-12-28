@@ -84,7 +84,8 @@ public sealed class CallTool : ToolBase
             nohistory_first = new { type = "boolean", description = "Optional, default false: nohistory, but only for a Pando Intellectual that has not yet answered anything in this conversation" },
             nomemory_first = new { type = "boolean", description = "Optional, default false: nomemory, but only for one that has not yet answered" },
             nofiles_first = new { type = "boolean", description = "Optional, default false: nofiles, but only for one that has not yet answered" },
-            blind_first = new { type = "boolean", description = "Optional, default false: blind, but only for one that has not yet answered" }
+            blind_first = new { type = "boolean", description = "Optional, default false: blind, but only for one that has not yet answered" },
+            privatememory = new { type = "boolean", description = "Optional, default false: true lets each of them read shared memory and its own private memory, but no other Pando Intellectual's" }
         },
         required = new[] { "personas", "prompt" }
     });
@@ -129,7 +130,7 @@ public sealed class CallTool : ToolBase
         bool Flag(string name) => input.TryGetProperty(name, out var f) && f.ValueKind == JsonValueKind.True;
         var isolation = new CallIsolation(Flag("nohistory") || Flag("blind"), Flag("nomemory") || Flag("blind"), Flag("nofiles") || Flag("blind"));
         var firstOnly = new CallIsolation(Flag("nohistory_first") || Flag("blind_first"), Flag("nomemory_first") || Flag("blind_first"), Flag("nofiles_first") || Flag("blind_first"));
-        isolation = CallIsolation.Combine(isolation, firstOnly);
+        isolation = CallIsolation.Combine(isolation, firstOnly) with { PrivateMemory = Flag("privatememory") };
         if (keys.Count == 0)
             return Task.FromResult(ToolResult.Error("That group has no Pando Intellectual to call."));
         int? Int(string name) => input.TryGetProperty(name, out var n) && n.ValueKind == JsonValueKind.Number ? (int)n.GetDouble() : null;

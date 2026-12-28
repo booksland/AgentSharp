@@ -641,13 +641,13 @@ public class CallTests
     {
         var session = await Isolated(new ByPersonaLlm(Answers)).WithSuperPrompt("andy").BuildAsync();
         string LastCall() => AgentSharpLib.StatusReport.DescribeLastCall(session.History);
-        Assert.Equal("history on, memory on, file listing on (defaults; no call yet)", LastCall());
+        Assert.Equal("history on, memory on, file listing on, private memory off (defaults; no call yet)", LastCall());
 
         await session.CallWithToolAsync(["ray"], "one, with no file listing", isolation: new CallIsolation(NoHistory: true, NoMemory: true, NoMemoryFirst: true));
-        Assert.Equal("history off, memory off (first answer only), file listing on", LastCall());
+        Assert.Equal("history off, memory off (first answer only), file listing on, private memory off", LastCall());
 
         await session.CallWithToolAsync(["ray"], "two");
-        Assert.Equal("history on, memory on, file listing on", LastCall());
+        Assert.Equal("history on, memory on, file listing on, private memory off", LastCall());
     }
 
     [Fact]

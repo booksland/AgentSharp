@@ -14,8 +14,8 @@ public static class ToolWorkingDirectory
     private static readonly AsyncLocal<Func<string, bool>?> Withheld = new();
 
     /// <summary>What a tool says when asked for something this conversation may not read.</summary>
-    public const string WithheldMessage = "Not available in this answer: it was asked for without memory or history, so earlier memory, " +
-                                          "transcripts and other personas' files cannot be read, and no shell command can be run.";
+    public const string WithheldMessage = "Not available in this answer: the call keeps some files from you (earlier memory and transcripts, " +
+                                          "or other personas' private memory), and allows no shell command.";
 
     /// <summary>True while this conversation has something it may not read (see <see cref="Withhold"/>).</summary>
     public static bool Restricted => Withheld.Value is not null;

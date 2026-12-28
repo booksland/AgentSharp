@@ -92,13 +92,14 @@ public static class StatusReport
     internal static string DescribeLastCall(ConversationHistory history)
     {
         var record = history.Messages.LastOrDefault(m => m.Kind == PromptKind.Hnd && m.GetText().StartsWith("Call:", StringComparison.Ordinal))?.GetText();
-        if (record is null) return "history on, memory on, file listing on (defaults; no call yet)";
+        if (record is null) return "history on, memory on, file listing on, private memory off (defaults; no call yet)";
         var settings = record.Split(". Prompt: ")[0];   // the prompt may use the same words
         string State(string what, string name) =>
             !settings.Contains($", no {what}", StringComparison.Ordinal) ? $"{name} on"
             : settings.Contains($", no {what} (first answer only)", StringComparison.Ordinal) ? $"{name} off (first answer only)"
             : $"{name} off";
-        return string.Join(", ", State("history", "history"), State("memory", "memory"), State("file listing", "file listing"));
+        return string.Join(", ", State("history", "history"), State("memory", "memory"), State("file listing", "file listing"),
+            settings.Contains(", private memory", StringComparison.Ordinal) ? "private memory on" : "private memory off");
     }
 
     /// <summary>What a plain /call does when a called persona says the prompt is not its own, and the limits on it: "delegate (up to 16 calls, depth 2, assess);

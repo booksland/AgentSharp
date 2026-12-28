@@ -16,19 +16,26 @@ public readonly record struct CallIsolation(bool NoHistory = false, bool NoMemor
 {
     public bool Blind => NoHistory && NoMemory && NoFiles;
 
+    /// <summary><c>--privatememory</c>: each persona of the call may read shared memory and its own private memory, and no other persona's.
+    /// Off by default. It stands apart from the restrictions above: <c>--blind</c> does not turn it on, and it has no "first answer" form.</summary>
+    public bool PrivateMemory { get; init; }
+
     /// <summary>What was asked for every time, together with what was asked for a first answer only; where both ask, every time wins. For the call tool, whose
     /// arguments have no order; the command line is read left to right instead.</summary>
     public static CallIsolation Combine(CallIsolation always, CallIsolation firstOnly) => new(
         always.NoHistory || firstOnly.NoHistory, always.NoMemory || firstOnly.NoMemory, always.NoFiles || firstOnly.NoFiles,
-        firstOnly.NoHistory && !always.NoHistory, firstOnly.NoMemory && !always.NoMemory, firstOnly.NoFiles && !always.NoFiles);
+        firstOnly.NoHistory && !always.NoHistory, firstOnly.NoMemory && !always.NoMemory, firstOnly.NoFiles && !always.NoFiles)
+        { PrivateMemory = always.PrivateMemory || firstOnly.PrivateMemory };
 
     /// <summary>What applies to one persona: a restriction for a first answer only is dropped if it has answered before.</summary>
     public CallIsolation For(bool answeredBefore) => answeredBefore
-        ? new(NoHistory && !NoHistoryFirst, NoMemory && !NoMemoryFirst, NoFiles && !NoFilesFirst)
+        ? new(NoHistory && !NoHistoryFirst, NoMemory && !NoMemoryFirst, NoFiles && !NoFilesFirst) { PrivateMemory = PrivateMemory }
         : this;
 
     /// <summary>The command-line words for it ("--nohistory", "--blind_first"), each followed by a space, or empty.</summary>
-    public string Options
+    public string Options => Restrictions + (PrivateMemory ? CallRequest.PrivateMemory + " " : "");
+
+    private string Restrictions
     {
         get
         {
@@ -46,7 +53,8 @@ public readonly record struct CallIsolation(bool NoHistory = false, bool NoMemor
     public string Describe()
     {
         static string Part(bool on, bool first, string what) => on ? $", {what}{(first ? " (first answer only)" : "")}" : "";
-        return Part(NoHistory, NoHistoryFirst, "no history") + Part(NoMemory, NoMemoryFirst, "no memory") + Part(NoFiles, NoFilesFirst, "no file listing");
+        return Part(NoHistory, NoHistoryFirst, "no history") + Part(NoMemory, NoMemoryFirst, "no memory") + Part(NoFiles, NoFilesFirst, "no file listing")
+             + Part(PrivateMemory, false, "private memory");
     }
 }
 
@@ -159,6 +167,9 @@ public sealed record CallRequest(IReadOnlyList<string> Personas, string Prompt, 
     public const string NoFilesFirst = "--nofiles_first";
     public const string BlindFirst = "--blind_first";
 
+    /// <summary>The option that keeps each persona's private memory from the others.</summary>
+    public const string PrivateMemory = "--privatememory";
+
     /// <summary>Both of the above.</summary>
     public const string Blind = "--blind";
 
@@ -174,7 +185,7 @@ public sealed record CallRequest(IReadOnlyList<string> Personas, string Prompt, 
         => TryParse(argument, catalog, out request, out _);
 
     private static readonly string[] KnownOptions =
-        [NoParallel, OrderedOption, NoHistory, NoMemory, NoFiles, Blind, NoHistoryFirst, NoMemoryFirst, NoFilesFirst, BlindFirst, Delegate, Follow, NoReferral, Assess, Handback, Depth];
+        [NoParallel, OrderedOption, NoHistory, NoMemory, NoFiles, Blind, NoHistoryFirst, NoMemoryFirst, NoFilesFirst, BlindFirst, PrivateMemory, Delegate, Follow, NoReferral, Assess, Handback, Depth];
 
     /// <summary>A word that is meant as an option: a dash and a letter, or two dashes. "-5", "-" and an ordinary word are not.</summary>
     private static bool LooksLikeOption(string word) =>
@@ -228,11 +239,12 @@ public sealed record CallRequest(IReadOnlyList<string> Personas, string Prompt, 
             else if (word.Equals(NoHistory, StringComparison.OrdinalIgnoreCase)) isolation = isolation with { NoHistory = true, NoHistoryFirst = false };
             else if (word.Equals(NoMemory, StringComparison.OrdinalIgnoreCase)) isolation = isolation with { NoMemory = true, NoMemoryFirst = false };
             else if (word.Equals(NoFiles, StringComparison.OrdinalIgnoreCase)) isolation = isolation with { NoFiles = true, NoFilesFirst = false };
-            else if (word.Equals(Blind, StringComparison.OrdinalIgnoreCase)) isolation = new CallIsolation(true, true, true);
+            else if (word.Equals(Blind, StringComparison.OrdinalIgnoreCase)) isolation = new CallIsolation(true, true, true) { PrivateMemory = isolation.PrivateMemory };
             else if (word.Equals(NoHistoryFirst, StringComparison.OrdinalIgnoreCase)) isolation = isolation with { NoHistory = true, NoHistoryFirst = true };
             else if (word.Equals(NoMemoryFirst, StringComparison.OrdinalIgnoreCase)) isolation = isolation with { NoMemory = true, NoMemoryFirst = true };
             else if (word.Equals(NoFilesFirst, StringComparison.OrdinalIgnoreCase)) isolation = isolation with { NoFiles = true, NoFilesFirst = true };
-            else if (word.Equals(BlindFirst, StringComparison.OrdinalIgnoreCase)) isolation = new CallIsolation(true, true, true, true, true, true);
+            else if (word.Equals(BlindFirst, StringComparison.OrdinalIgnoreCase)) isolation = new CallIsolation(true, true, true, true, true, true) { PrivateMemory = isolation.PrivateMemory };
+            else if (word.Equals(PrivateMemory, StringComparison.OrdinalIgnoreCase)) isolation = isolation with { PrivateMemory = true };
             else if (word.Equals(OrderedOption, StringComparison.OrdinalIgnoreCase)) ordered = true;
             else if (word.Equals(NoReferral, StringComparison.OrdinalIgnoreCase)) none = true;
             else if (word.Equals(Assess, StringComparison.OrdinalIgnoreCase)) assess = true;

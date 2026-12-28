@@ -1,5 +1,8 @@
 # Backlog: block other personas' private memory
 
+**Done for called personas:** `/call --privatememory` (off by default). Left: the persona in charge and its sub-agents, whether it
+should be the default, and MCP tools.
+
 A persona's private memory is `<session>\<id>\memory\MEMORY.md` (or `MEMORY.<id>.md` in `--memory-dir`). It is not put in any other
 persona's prompt, but another persona can open the file with `read_file`, `grep` or `run_shell`.
 

@@ -467,18 +467,40 @@ public sealed class AgentSession
         return denied;
     }
 
-    // What a persona asked without memory or history may not read: the output root (every session's memory, histories, transcripts and
-    // personas' files), ~/.agentsharp and the memory files of --memory-dir. Null when it was asked with both.
-    private Func<string, bool>? WithheldFrom(CallIsolation kept)
+    // What a persona of a call may not read. Asked without memory or history: the output root (every session's memory, histories,
+    // transcripts and personas' files), ~/.agentsharp and the memory files of --memory-dir. With --privatememory: the other personas'
+    // private memory, and the saved histories and transcripts, which can quote it. Null when there is nothing to keep from it.
+    private Func<string, bool>? WithheldFrom(CallIsolation kept, string key)
     {
-        if (!kept.NoMemory && !kept.NoHistory) return null;
+        var all = kept.NoMemory || kept.NoHistory;
+        if (!all && !kept.PrivateMemory) return null;
+        var home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".agentsharp");
+        var root = Sessions?.Root;
         var folders = new List<string> { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".agentsharp") };
         if (Sessions is not null) folders.Add(Sessions.Root);
         var memoryDir = SessionMemoryInUse || _memoryDir is null ? null : Path.GetFullPath(_memoryDir);
-        return path => folders.Any(folder => ToolWorkingDirectory.IsWithin(path, folder))
-                       || (memoryDir is not null && ToolWorkingDirectory.IsWithin(path, memoryDir) &&
-                           Path.GetFileName(path).StartsWith("MEMORY", StringComparison.OrdinalIgnoreCase) &&
-                           path.EndsWith(".md", StringComparison.OrdinalIgnoreCase));
+        bool MemoryFile(string path) => Path.GetFileName(path).StartsWith("MEMORY", StringComparison.OrdinalIgnoreCase) &&
+                                        path.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
+        if (all)
+            return path => folders.Any(folder => ToolWorkingDirectory.IsWithin(path, folder))
+                           || (memoryDir is not null && ToolWorkingDirectory.IsWithin(path, memoryDir) && MemoryFile(path));
+        return path => ToolWorkingDirectory.IsWithin(path, home)
+                       || (folders.Append(memoryDir).Any(folder => folder is not null && ToolWorkingDirectory.IsWithin(path, folder)) &&
+                           MemoryFile(path) && Path.GetFileName(path).Split('.') is [_, var owner, _] && !owner.Equals(key, StringComparison.OrdinalIgnoreCase))
+                       || (root is not null && ToolWorkingDirectory.IsWithin(path, root) && SessionPrivate(Path.GetRelativePath(root, path), key));
+    }
+
+    // Under the output root, for --privatememory: another persona's memory folder (<session>/<id>/memory; <session>/memory is shared),
+    // and a session folder's history and transcripts.
+    private static bool SessionPrivate(string relative, string key)
+    {
+        var parts = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var session = Array.FindIndex(parts, p => p.Contains("-session-", StringComparison.OrdinalIgnoreCase));
+        if (session < 0 || session + 1 >= parts.Length) return false;
+        var rest = parts[(session + 1)..];
+        if (rest is ["history", ..]) return true;
+        if (rest.Length == 1) return Path.GetExtension(rest[0]).ToLowerInvariant() is ".md" or ".docx" or ".json";   // saves and transcripts
+        return rest is [var id, "memory", ..] && !id.Equals(key, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>The group (world, women, ...) whose personas, leaving out the caller, are exactly those called, or null.</summary>
@@ -502,7 +524,7 @@ public sealed class AgentSession
             throw new InvalidOperationException("The call tool is not available in this session (a custom system prompt, or handoff is switched off).");
         _handoff.CurrentPersona = _useCustomSystemPrompt ? "" : SystemPromptBuilder.ResolveId(_superPrompt);
         var input = JsonSerializer.SerializeToElement(new { personas, prompt, parallel, nohistory = isolation.NoHistory && !isolation.NoHistoryFirst, nomemory = isolation.NoMemory && !isolation.NoMemoryFirst, nofiles = isolation.NoFiles && !isolation.NoFilesFirst,
-            nohistory_first = isolation.NoHistoryFirst, nomemory_first = isolation.NoMemoryFirst, nofiles_first = isolation.NoFilesFirst, referral = ReferralName(referral), limit = referral is { } rl && rl != CallReferral.Default ? rl.Total : (int?)null, depth = referral is { Mode: ReferralMode.Delegate } rd && rd != CallReferral.Default ? rd.Depth : (int?)null, handback = referral is { Mode: ReferralMode.Delegate, Assess: false }, ordered });
+            nohistory_first = isolation.NoHistoryFirst, nomemory_first = isolation.NoMemoryFirst, nofiles_first = isolation.NoFilesFirst, referral = ReferralName(referral), limit = referral is { } rl && rl != CallReferral.Default ? rl.Total : (int?)null, depth = referral is { Mode: ReferralMode.Delegate } rd && rd != CallReferral.Default ? rd.Depth : (int?)null, handback = referral is { Mode: ReferralMode.Delegate, Assess: false }, ordered, privatememory = isolation.PrivateMemory });
         // What the user typed, as it goes on the record: the command line itself, so the transcript shows it as the caller's prompt.
         // The line as the user typed it (options where they put them), when there is one; otherwise one rebuilt from what was asked for.
         var commandText = !string.IsNullOrWhiteSpace(typedCommand) ? typedCommand.Trim() : $"/call {(parallel ? "" : CallRequest.NoParallel + " ")}{(ordered ? CallRequest.OrderedOption + " " : "")}{isolation.Options}{(referral ?? CallReferral.Default).Options}{string.Join(' ', personas)} {prompt}";
@@ -755,7 +777,7 @@ public sealed class AgentSession
                 if (mayRefer)
                     loopTools.Register(new ReferTool(() => PersonaRegistry.Current, key, callerKey, (r, tct) => HandleReferralAsync(r)));
                 var loop = new AgentLoop(Llm, loopTools, Approval, systemPrompt, own, MaxTokens, MaxIterations, output, Usage,
-                    toolScope: new ToolScope { Persona = key, Denied = CalledPersonaDenials(kept.NoMemory || kept.NoHistory) }, identityReminder: IdentityReminderFor(key))
+                    toolScope: new ToolScope { Persona = key, Denied = CalledPersonaDenials(kept.NoMemory || kept.NoHistory || kept.PrivateMemory) }, identityReminder: IdentityReminderFor(key))
                 {
                     Identity = new AgentIdentity(SubAgent.NewId(), name, name)   // a sub-agent in its own right: tool lines and approval prompts show "name #id"
                 };
@@ -780,7 +802,8 @@ public sealed class AgentSession
                 string reply;
                 var subAgents = SubAgentLog.Begin();
                 using var workingFolder = ToolWorkingDirectory.Use(ownFolder, editsProject: false);
-                using var withheld = ToolWorkingDirectory.Withhold(WithheldFrom(kept));   // set either way: a delegated one is not held to its referrer's
+                if (kept.PrivateMemory) own.WithholdPrivateMemories();
+                using var withheld = ToolWorkingDirectory.Withhold(WithheldFrom(kept, key));   // set either way: a delegated one is not held to its referrer's
                 try
                 {
                     reply = await (AgentFlags.SyncMode
@@ -877,7 +900,8 @@ public sealed class AgentSession
         return string.Join('\n',
             Line("History:", isolation.NoHistory, isolation.NoHistoryFirst),
             Memory is null ? $"  {"Memory:",-14}none in this session" : Line("Memory:", isolation.NoMemory, isolation.NoMemoryFirst),
-            Line("File listing:", isolation.NoFiles, isolation.NoFilesFirst));
+            Line("File listing:", isolation.NoFiles, isolation.NoFilesFirst),
+            $"  {"Private memory:",-16}{(isolation.PrivateMemory ? "on (each reads only its own)" : "off")}");
     }
 
     /// <summary>Auto-save with a transcript and tell the user how it went. A failed save is reported

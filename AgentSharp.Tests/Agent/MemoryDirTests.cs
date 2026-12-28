@@ -1,3 +1,4 @@
+using AgentSharpLib.Context;
 using AgentSharpLib.Tools;
 using AgentSharpLib;
 using AgentSharpLib.Llm;
@@ -104,6 +105,51 @@ public class MemoryDirTests : IDisposable
         Assert.Equal(!noMemory, seen.Contains("SECRET-FROM-BEFORE"));
         Assert.Equal(noMemory, seen.Contains(ToolWorkingDirectory.WithheldMessage));
         Assert.False(ToolWorkingDirectory.Restricted);
+    }
+
+    [Fact]
+    public async Task PrivateMemory_KeepsOtherPersonasMemoryFromACalledOne_AndOnlyTheirs()
+    {
+        var llm = new FakeStreamingLlmClient()
+            .Enqueue(new ToolUseStart("t1", "remember"), new ToolInputDelta("{\"entry\":\"RAY-SECRET\",\"scope\":\"persona\"}"), new ToolUseEnd(), new StreamDone("tool_use"))
+            .Enqueue(new TextDelta("saved"), new StreamDone("end_turn"));
+        var session = await new AgentBuilder().WithLlmClient(llm).WithoutProjectScan().WithSuperPrompt("andy")
+            .WithSessionManager(new SessionManager(Path.Combine(_root, "out"))).BuildAsync();
+        await session.CallWithToolAsync(["ray"], "one");
+        var folder = session.SessionFolder!;
+        File.AppendAllText(Shared(folder), "SHARED-FACT\n");
+        var id = 1;
+        foreach (var path in new[] { Own(folder, "ray"), Shared(folder) })
+            llm.Enqueue(new ToolUseStart($"r{++id}", "read_file"), new ToolInputDelta(System.Text.Json.JsonSerializer.Serialize(new { path })), new ToolUseEnd(), new StreamDone("tool_use"));
+        llm.Enqueue(new TextDelta("done"), new StreamDone("end_turn"));
+
+        await session.CallWithToolAsync(["donald"], "two", isolation: new CallIsolation { PrivateMemory = true });
+
+        var sent = Text(llm.Requests[^1].Messages);
+        Assert.DoesNotContain("RAY-SECRET", sent);                                  // neither from the file nor from Ray's remember call
+        Assert.Contains("(private memory, withheld)", sent);
+        Assert.Contains("SHARED-FACT", sent);                                       // shared memory is still read
+        Assert.Contains("RAY-SECRET", Text(session.History.Messages));   // the record itself is whole
+    }
+
+    // Everything the messages carry: text, tool inputs and tool results.
+    private static string Text(IEnumerable<ChatMessage> messages) => string.Join("\n", messages.SelectMany(m => m.Content).Select(b => b switch
+    {
+        TextBlock t => t.Text,
+        ToolUseBlock u => u.Input.GetRawText(),
+        ToolResultBlock r => r.Content,
+        _ => ""
+    }));
+
+    [Theory]
+    [InlineData("--privatememory ray hi", true, false)]
+    [InlineData("--privatememory --blind ray hi", true, true)]
+    [InlineData("--blind ray hi", false, true)]
+    public void PrivateMemory_IsItsOwnOption(string line, bool privateMemory, bool blind)
+    {
+        Assert.True(CallRequest.TryParse(line, PersonaRegistry.Current, out var request));
+        Assert.Equal(privateMemory, request!.Isolation.PrivateMemory);
+        Assert.Equal(blind, request.Isolation.Blind);
     }
 
     [Fact]

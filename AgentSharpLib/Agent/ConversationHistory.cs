@@ -1,3 +1,4 @@
+using System.Text.Json;
 using AgentSharpLib.Llm;
 
 namespace AgentSharpLib.Agent;
@@ -178,6 +179,20 @@ public class ConversationHistory
             copy.AddRestored(message);
         copy.RestoreOffsets(PromptOffset + extraPrompts, TurnOffset + extraPrompts);
         return copy;
+    }
+
+    /// <summary>Blanks what was saved to a persona's private memory, as it appears in the <c>remember</c> calls of this conversation,
+    /// for a copy handed to a persona that may not read other personas' private memory.</summary>
+    public void WithholdPrivateMemories()
+    {
+        static bool Private(ContentBlock block) =>
+            block is ToolUseBlock { Name: "remember" } use && use.Input.ValueKind == JsonValueKind.Object &&
+            use.Input.TryGetProperty("scope", out var scope) && scope.ValueKind == JsonValueKind.String && scope.GetString() == "persona";
+
+        var blank = JsonSerializer.SerializeToElement(new { entry = "(private memory, withheld)", scope = "persona" });
+        for (var i = 0; i < _messages.Count; i++)
+            if (_messages[i].Content.Any(Private))
+                _messages[i] = _messages[i] with { Content = _messages[i].Content.Select(b => Private(b) ? (ContentBlock)((ToolUseBlock)b with { Input = blank }) : b).ToList() };
     }
 
     public void Clear()

@@ -185,6 +185,8 @@ A new session, including after `/clear`, starts with none. The shared file is cr
 
 In a `/call`, `--nomemory` keeps the earlier memories out of a persona's system prompt; it can still save new ones with `remember`. An answer asked for without memory or history also cannot read them with its tools: the output root (`c:\Pando`), `~/.agentsharp` and the `--memory-dir` memory files are withheld from `read_file`, `list_files`, `grep` and `edit_file`, except its own output folder, and it has no `run_shell`. Tools from MCP servers are not covered.
 
+`/call --privatememory` (off by default) keeps private memory private: each persona may read shared memory and its own, not another persona's. Its copy of the conversation has other `remember` entries saved with scope persona blanked, the saved histories and transcripts are withheld, and it has no `run_shell`. It applies to the personas called, not to the one in charge. What personas said in their answers is still part of the conversation.
+
 ### When the system prompt is loaded
 
 A prompt you type does not re-read anything from disk: it reuses the system prompt built earlier. That
