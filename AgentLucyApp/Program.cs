@@ -482,7 +482,7 @@ async Task RunRepeatAsync(string? argument)
         Console.WriteLine($"Repeat stopped: {done} of {repeat.Times} completed.");
 }
 
-// Warns before the first prompt of a conversation if web_search cannot work; silent otherwise.
+// Says before the first prompt of a conversation whether web_search works.
 async Task CheckWebSearchAsync()
 {
     if (lucy.Tools.Get("web_search") is null)
@@ -505,7 +505,10 @@ async Task CheckWebSearchAsync()
         bar.Stop();
     }
     if (problem is null)
+    {
+        Console.WriteLine("Web search: OK");
         return;
+    }
     Console.ForegroundColor = ConsoleColor.Yellow;
     Console.WriteLine($"Web search is unavailable: DuckDuckGo (https://html.duckduckgo.com) check failed ({problem}).");
     Console.ResetColor();
@@ -580,7 +583,7 @@ async Task<bool> SaveAsync(string? id, bool recordStatus = false)
     // they are stripped before the id reaches the session file.
     if (TranscriptOptions.Parse(id ?? "", out var saveId, out var saveError) is not { } saveOptions)
     {
-        Console.WriteLine($"{saveError} Usage: /save [id] [--tools] [--thinking|--no-thinking] [--chain] [--memory]");
+        Console.WriteLine($"{saveError} Usage: /save [id] [--tools] [--thinking|--no-thinking] [--chain] [--memory] [--nohandoff]");
         return false;
     }
     id = saveId.Length > 0 ? saveId : null;
@@ -853,7 +856,7 @@ static void PrintHelp(string agentName)
           /handoff <persona> [prompt]       Hand this conversation, with its history, to another persona, then submit the optional prompt to it
           /return [reason]                  Hand it back to the persona that handed it over (the stack is saved with /save)
           /trim -N | +N | N              Drop the oldest turns making up at least N% of the estimated tokens (-N), or keep the most recent turns making up at least N% (+N or N)
-          /save [id] [--tools] [--thinking|--no-thinking] [--chain] [--memory]
+          /save [id] [--tools] [--thinking|--no-thinking] [--chain] [--memory] [--nohandoff]
                                             Send a "Checkpoint (/save)" prompt, wait for the reply, then save (and a .docx transcript; the flags shape the transcript only)
           /load, /resume <id>               Continue a saved conversation (sends a "Resumed (/load)" prompt)
           /sessions, /ls [n] [query]        List saved conversations, or those whose id contains the query; n shows only the n most recent
@@ -863,10 +866,10 @@ static void PrintHelp(string agentName)
           /abstract                         Show an abstract, summary and key points of the conversation as it is now (one model call)
           /model                            Show the current provider and model
           /memory, /mem [clear [shared]]    Show memory; clear {agentName}'s, or the shared one
-          /transcribe [name] [Qn] [--tools] [--thinking|--no-thinking] [--chain] [--memory]
+          /transcribe [name] [Qn] [--tools] [--thinking|--no-thinking] [--chain] [--memory] [--nohandoff]
                                             Write a Q&A transcript (<name>.md, or <name>.docx);
                                             --tools adds tool calls and results, --thinking (default) keeps thoughts, --no-thinking omits,
-                                            --chain adds the turns /trim dropped, --memory includes memories,
+                                            --chain adds the turns /trim dropped, --memory includes memories, --nohandoff drops Handoff: and Return: entries and extra blank lines,
                                             Qn (or Cn, Sn...) begins at that prompt
           /abort, /exit --abort              Quit at once without the save /exit does: no checkpoint, session or transcript
           /exit, /quit, /q                  Do a /save (checkpoint, session and .docx transcript), then quit; if the save fails it stays (retry, or Ctrl+C at the prompt to quit without saving)

@@ -91,7 +91,7 @@ public static class ConversationTranscript
         // Who called whom and who referred to whom, as a picture, when /call or the call tool was used (the .docx carries it; the Markdown links a .png beside it).
         var graph = ReferralGraph.Build(history)?.Render();
         if (isDocx)
-            File.WriteAllBytes(path, TranscriptWriter.BuildDocx(name, systemPromptIntro, generatedAt, qaPairs, sessionStats, askedAt, kinds, firstNumber, recalledMemory, start, summary, graph, numbers));
+            File.WriteAllBytes(path, TranscriptWriter.BuildDocx(name, systemPromptIntro, generatedAt, qaPairs, sessionStats, askedAt, kinds, firstNumber, recalledMemory, start, summary, graph, numbers, options?.OmitHandoffs == true));
         else
         {
             string? graphFile = null;
@@ -100,7 +100,7 @@ public static class ConversationTranscript
                 graphFile = Path.GetFileNameWithoutExtension(path) + "-referral-graph.png";
                 File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(path)!, graphFile), graph.Png);
             }
-            File.WriteAllText(path, TranscriptWriter.BuildMarkdown(name, systemPromptIntro, generatedAt, qaPairs, sessionStats, askedAt, kinds, firstNumber, recalledMemory, start, summary, graph, graphFile, numbers));
+            File.WriteAllText(path, TranscriptWriter.BuildMarkdown(name, systemPromptIntro, generatedAt, qaPairs, sessionStats, askedAt, kinds, firstNumber, recalledMemory, start, summary, graph, graphFile, numbers, options?.OmitHandoffs == true));
         }
         return path;
     }

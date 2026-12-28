@@ -54,7 +54,8 @@ internal static class TranscriptWriter
         TranscriptSummary? summary = null,
         ReferralGraphImage? graph = null,
         string? graphFileName = null,
-        IReadOnlyList<int?>? numbers = null)
+        IReadOnlyList<int?>? numbers = null,
+        bool omitHandoffs = false)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"# {title}");
@@ -136,6 +137,7 @@ internal static class TranscriptWriter
         for (int i = start; i < qaPairs.Count; i++)
         {
             var (question, segments) = qaPairs[i];
+            if (omitHandoffs && IsHandoffOrReturn(question, kinds, i)) continue;
             var entry = new StringBuilder();
             entry.AppendLine($"## {PromptLabel(kinds, i, firstNumber, numbers)}");
             entry.AppendLine();
@@ -157,7 +159,35 @@ internal static class TranscriptWriter
             }
             sb.Append(calledMarkdown[i] > 0 ? QuoteLines(entry.ToString(), calledMarkdown[i]) : entry.ToString());
         }
-        return sb.ToString();
+        return omitHandoffs ? CollapseBlankLines(sb.ToString()) : sb.ToString();
+    }
+
+    /// <summary>A "Handoff: ..." or "Return: ..." record entry. Other records (Call:, Referral:, Sub-agent: ...) are not.</summary>
+    private static bool IsHandoffOrReturn(string text, IReadOnlyList<PromptKind>? kinds, int index) =>
+        kinds is not null && index < kinds.Count && kinds[index] == PromptKind.Hnd
+        && (text.StartsWith("Handoff:", StringComparison.Ordinal) || text.StartsWith("Return:", StringComparison.Ordinal));
+
+    /// <summary>
+    /// Each run of blank lines as one. A line holding only block quote marks counts as blank, and of a run the line with the fewest
+    /// marks is kept, so a quote that ended within the run still ends.
+    /// </summary>
+    internal static string CollapseBlankLines(string text)
+    {
+        var kept = new List<string>();
+        string? blank = null;
+        foreach (var line in text.Replace("\r\n", "\n").Split('\n'))
+        {
+            if (line.All(c => c == '>' || char.IsWhiteSpace(c)))
+            {
+                if (blank is null || line.Count(c => c == '>') < blank.Count(c => c == '>')) blank = line.TrimEnd();
+                continue;
+            }
+            if (blank is not null) kept.Add(blank);
+            blank = null;
+            kept.Add(line);
+        }
+        if (blank is not null) kept.Add(blank);
+        return string.Join(Environment.NewLine, kept);
     }
 
     /// <summary>Words that, on their own, only tell the assistant to carry on or answer it in passing.</summary>
@@ -264,7 +294,8 @@ internal static class TranscriptWriter
         int start = 0,
         TranscriptSummary? summary = null,
         ReferralGraphImage? graph = null,
-        IReadOnlyList<int?>? numbers = null)
+        IReadOnlyList<int?>? numbers = null,
+        bool omitHandoffs = false)
     {
         var body = new StringBuilder();
         var hyperlinks = new List<(string Id, string Target)>();
@@ -316,6 +347,8 @@ internal static class TranscriptWriter
         var calledEntries = CalledEntries(qaPairs, kinds, start);
         for (int i = start; i < qaPairs.Count; i++)
         {
+            // Left out here, after CalledEntries has read them, so a called conversation is still indented.
+            if (omitHandoffs && IsHandoffOrReturn(qaPairs[i].Question, kinds, i)) continue;
             var entry = new StringBuilder();
             AppendEntry(entry, i);
             var text = entry.ToString();
@@ -374,7 +407,7 @@ internal static class TranscriptWriter
             "xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" " +
             "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" " +
             "xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">" +
-            "<w:body>" + body + "<w:sectPr><w:footerReference w:type=\"default\" r:id=\"rIdFooter1\"/></w:sectPr></w:body></w:document>";
+            "<w:body>" + (omitHandoffs ? CollapseBlankParagraphs(body.ToString()) : body.ToString()) + "<w:sectPr><w:footerReference w:type=\"default\" r:id=\"rIdFooter1\"/></w:sectPr></w:body></w:document>";
 
         using var stream = new MemoryStream();
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -647,6 +680,11 @@ internal static class TranscriptWriter
         body.Append("</w:tbl><w:p/>");
     }
 
+    /// <summary>The .docx side of <see cref="CollapseBlankLines"/>: its blank lines are line breaks within a paragraph (in code
+    /// blocks) and empty paragraphs.</summary>
+    private static string CollapseBlankParagraphs(string xml) =>
+        Regex.Replace(Regex.Replace(xml, "(?:<w:r><w:br/></w:r>){3,}", "<w:r><w:br/></w:r><w:r><w:br/></w:r>"), "(?:<w:p/>){2,}", "<w:p/>");
+
     private static void AppendCodeBlock(StringBuilder body, CodeBlock block, int quoteDepth, int? size = null)
     {
         var lines = block.Lines.Lines?.Where(l => l.Slice.Text != null).Select(l => l.Slice.ToString()).ToArray()
@@ -667,7 +705,7 @@ internal static class TranscriptWriter
         for (int i = 0; i < lines.Length; i++)
         {
             if (i > 0) body.Append("<w:r><w:br/></w:r>");
-            if (lines[i].Length > 0)
+            if (!string.IsNullOrWhiteSpace(lines[i]))   // a blank line is the break alone, so that runs of them can be collapsed
                 AppendRun(body, lines[i], default(RunState) with { Mono = true, Size = size });
         }
         if (lines.Length == 0)

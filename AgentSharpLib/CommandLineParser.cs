@@ -78,7 +78,7 @@ public static class CommandLineParser
         ("/abstract", "Show an abstract, summary and key points of the conversation as it is now (one model call)"),
         ("/model", "Show the current provider and model"),
         ("/memory [clear [shared]]", "View memory; delete this Pando Intellectual's, or the shared one"),
-        ("/transcribe [name] [Qn] [--tools] [--thinking|--no-thinking] [--chain] [--memory]", "Write a Q&A transcript; --tools adds tool calls, --thinking (default) keeps thoughts, --no-thinking omits them, --chain adds the turns /trim dropped, --memory includes memories, Qn begins at that prompt"),
+        ("/transcribe [name] [Qn] [--tools] [--thinking|--no-thinking] [--chain] [--memory] [--nohandoff]", "Write a Q&A transcript; --tools adds tool calls, --thinking (default) keeps thoughts, --no-thinking omits them, --chain adds the turns /trim dropped, --memory includes memories, --nohandoff leaves out handoff and return entries and extra blank lines, Qn begins at that prompt"),
         ("/request", "Toggle request trace"),
         ("/history", "Toggle history trace"),
         ("/tools", "Toggle tools trace"),

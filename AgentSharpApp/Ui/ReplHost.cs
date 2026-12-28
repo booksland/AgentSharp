@@ -111,7 +111,7 @@ public class ReplHost
         AnsiConsole.MarkupLine("[dim]Goodbye![/]");
     }
 
-    // Warns before the first prompt of a conversation if web_search cannot work; silent otherwise. The check starts first and
+    // Says before the first prompt of a conversation whether web_search works. The check starts first and
     // runs while <paramref name="meanwhile"/> does, so only what is left of it is waited for.
     private async Task CheckWebSearchAsync(CancellationToken ct, Action? meanwhile = null)
     {
@@ -141,7 +141,9 @@ public class ReplHost
             _turnCts = null;
             bar.Stop();
         }
-        if (problem is not null)
+        if (problem is null)
+            AnsiConsole.MarkupLine("[dim]Web search: OK[/]");
+        else
             AnsiConsole.MarkupLine($"[yellow]Web search is unavailable: DuckDuckGo (https://html.duckduckgo.com) check failed ({Markup.Escape(problem)}).[/]");
     }
 
@@ -424,7 +426,7 @@ public class ReplHost
         var saveOptions = TranscriptOptions.Parse(argument ?? "", out var saveId, out var saveError);
         if (saveOptions is null)
         {
-            AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(saveError!)} Usage: /save [[id]] [[--tools]] [[--thinking|--no-thinking]] [[--chain]] [[--memory]][/]");
+            AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(saveError!)} Usage: /save [[id]] [[--tools]] [[--thinking|--no-thinking]] [[--chain]] [[--memory]] [[--nohandoff]][/]");
             return false;
         }
         // Saving under a name that is already taken replaces that session and its transcript for good, so
@@ -1322,7 +1324,7 @@ public class ReplHost
             .AddRow("  /call groups", Markup.Escape(PersonaGroups.Summary) + ". The location groups follow the time zone each superprompt states; a group leaves out the caller")
             .AddRow("/repeat [[n]] <prompt | /call ...>", "Run the prompt or /call command n times (default 2; at most 25, or what --max-repeat says), one after another, each shown and recorded as if typed; Ctrl+C or a failed run stops the rest. No other command can be repeated yet")
             .AddRow("/return [[reason]]", "Hand the conversation back to the Pando Intellectual that handed it over (the same history continues); shows the handoff stack. The stack is saved with /save and restored by /load")
-            .AddRow("/save [[id]] [[--tools]] [[--thinking|--no-thinking]] [[--chain]] [[--memory]]", "Send a \"Checkpoint (/save)\" prompt, wait for the reply, then save the conversation (and a .docx transcript; without an id it is named <persona>-saved-<time>; the flags shape the transcript only)")
+            .AddRow("/save [[id]] [[--tools]] [[--thinking|--no-thinking]] [[--chain]] [[--memory]] [[--nohandoff]]", "Send a \"Checkpoint (/save)\" prompt, wait for the reply, then save the conversation (and a .docx transcript; without an id it is named <persona>-saved-<time>; the flags shape the transcript only)")
             .AddRow("/load, /resume <id|n>", "Continue a saved conversation, by id or by its number in the last /sessions list (sends a \"Resumed (/load)\" prompt and shows the reply)")
             .AddRow("/sessions, /ls [[n]] [[query]] [[-chains]]", "List saved conversations, or those whose id contains the query; n shows only the n most recent; -chains shows a nested hierarchy: each top-level session with the earlier sessions it continues (from /trim) nested under it, n counting top-level sessions")
             .AddRow("/find [[n]] <text>", "Search the saved conversations for the text, most recent chain first (each chain from its latest session back through the sessions /trim saved), newest message first; shows the first n hits (default 10) with their session and message number. In double quotes (/find 20 \"fart\") it matches whole words only: the characters either side must not be letters or digits, and a word may contain ' _ - or & between letters or digits (fart's, fart-knocker, snake_fart are not \"fart\"); a search containing a . (\"fart.com\", \"3.14\") is bounded at the start only, so it also finds fart.com.au and 3.14159")
@@ -1331,7 +1333,7 @@ public class ReplHost
             .AddRow("/abstract", "Show an abstract, summary and key points of the conversation as it is now (one model call; the same text a transcript opens with)")
             .AddRow("/model", "Show the current provider and model")
             .AddRow("/memory, /mem [[clear [[shared]]]]", "Show memory; clear this Pando Intellectual's, or the shared one")
-            .AddRow("/transcribe [[name]] [[Qn]] [[--tools]] [[--thinking|--no-thinking]] [[--chain]] [[--memory]]", "Write a Q&A transcript (<name>.md, or <name>.docx; without a name it is <persona>-transcript-<time>.docx); --tools adds tool calls and results, --thinking (the default) includes thoughts and --no-thinking omits them, --chain adds the turns /trim dropped, --memory includes memories; Qn (or Cn, Sn...) begins at that prompt")
+            .AddRow("/transcribe [[name]] [[Qn]] [[--tools]] [[--thinking|--no-thinking]] [[--chain]] [[--memory]] [[--nohandoff]]", "Write a Q&A transcript (<name>.md, or <name>.docx; without a name it is <persona>-transcript-<time>.docx); --tools adds tool calls and results, --thinking (the default) includes thoughts and --no-thinking omits them, --chain adds the turns /trim dropped, --memory includes memories, --nohandoff leaves out the Handoff: and Return: entries and reduces runs of blank lines to one; Qn (or Cn, Sn...) begins at that prompt")
             .AddRow("/exit, /quit, /q", "Do a /save (checkpoint, session and .docx transcript), then quit. If the save fails it does not quit: /exit again to retry, or Ctrl+C at the prompt to quit without saving")
             .AddRow("Ctrl+C", "Interrupt the agent mid-reply (at the prompt: quit)");
 

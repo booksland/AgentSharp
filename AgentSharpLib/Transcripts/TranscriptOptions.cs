@@ -14,9 +14,11 @@ namespace AgentSharpLib.Transcripts;
 /// one saved with the "remember" tool. Off by default.</param>
 /// <param name="StartAt">The label to begin at ("Q12", "C12", "M12"); earlier entries are left out.
 /// Null (the default) writes the whole conversation.</param>
-public sealed record TranscriptOptions(bool IncludeThinking = true, bool IncludeToolCalls = false, bool Chain = false, bool IncludeMemory = false, string? StartAt = null)
+/// <param name="OmitHandoffs">Leave out the "Handoff:" and "Return:" record entries, heading and text, and reduce each run of blank lines
+/// to one. Off by default.</param>
+public sealed record TranscriptOptions(bool IncludeThinking = true, bool IncludeToolCalls = false, bool Chain = false, bool IncludeMemory = false, string? StartAt = null, bool OmitHandoffs = false)
 {
-    public const string Usage = "/transcribe [name] [Qn] [--tools] [--thinking|--no-thinking] [--chain] [--memory]";
+    public const string Usage = "/transcribe [name] [Qn] [--tools] [--thinking|--no-thinking] [--chain] [--memory] [--nohandoff]";
 
     /// <summary>
     /// Splits a /transcribe argument into the file name and its flags. Flags may appear
@@ -42,6 +44,9 @@ public sealed record TranscriptOptions(bool IncludeThinking = true, bool Include
                     break;
                 case "--memory":
                     options = options with { IncludeMemory = true };
+                    break;
+                case "--nohandoff":
+                    options = options with { OmitHandoffs = true };
                     break;
                 case "--thinking":
                     options = options with { IncludeThinking = true };
