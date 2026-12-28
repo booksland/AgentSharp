@@ -78,15 +78,16 @@ public class SubAgent
         { Identity = Identity };
     }
 
-    private static readonly object FolderLock = new();
+    // Folders given out and perhaps not yet on disk.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> Chosen = new(StringComparer.OrdinalIgnoreCase);
 
     private static string FolderNote(string folder) =>
         $"Your own output folder is {folder}: files you write by a relative path go there and your shell commands start there. " +
         "Create your files there, not in your caller's folder.";
 
     /// <summary>
-    /// A new folder beneath the caller's output folder, named for the sub-agent ("-2" and so on if that is taken).
-    /// Null when the caller has no folder of its own, or the folder cannot be made: the sub-agent then works where its caller does.
+    /// A folder beneath the caller's output folder, named for the sub-agent ("-2" and so on if that is taken). It is only chosen here:
+    /// it is made when a file goes into it. Null when the caller has no folder of its own: the sub-agent then works where its caller does.
     /// </summary>
     private static string? CreateFolder(string name)
     {
@@ -94,20 +95,9 @@ public class SubAgent
         var safe = new string(name.Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '-').ToArray()).Trim('-');
         if (safe.Length == 0) safe = "sub-agent";
         if (safe.Length > 60) safe = safe[..60];
-        try
-        {
-            lock (FolderLock)
-            {
-                var folder = Path.Combine(parent, safe);
-                for (var n = 2; Path.Exists(folder); n++) folder = Path.Combine(parent, $"{safe}-{n}");
-                Directory.CreateDirectory(folder);
-                return folder;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
+        var folder = Path.Combine(parent, safe);
+        for (var n = 2; Path.Exists(folder) || !Chosen.TryAdd(folder, 0); n++) folder = Path.Combine(parent, $"{safe}-{n}");
+        return folder;
     }
 
     internal static string NewId() => Guid.NewGuid().ToString("N")[..8];

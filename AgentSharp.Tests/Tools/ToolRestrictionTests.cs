@@ -36,6 +36,33 @@ public class ToolRestrictionTests : IDisposable
     // ---- the header
 
     [Fact]
+    public async Task AShellCommand_InAFolderNotYetMade_LeavesOneOnlyIfItMadeAFile()
+    {
+        var root = Directory.CreateTempSubdirectory("lazy-").FullName;
+        try
+        {
+            var shell = new AgentSharpLib.Tools.Implementations.RunShellTool();
+            var folder = Path.Combine(root, "ray", "1");
+            using var own = AgentSharpLib.Tools.ToolWorkingDirectory.Use(folder);
+
+            await shell.ExecuteAsync(System.Text.Json.JsonSerializer.SerializeToElement(new { command = "echo hi" }));
+            Assert.False(Directory.Exists(Path.Combine(root, "ray")));
+
+            await shell.ExecuteAsync(System.Text.Json.JsonSerializer.SerializeToElement(new { command = "echo hi > a.txt" }));
+            Assert.True(File.Exists(Path.Combine(folder, "a.txt")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void Remember_IsThereForEveryPersona_WhateverItsToolLinesSay()
+    {
+        Assert.True(new AgentSharpLib.Context.ToolPolicy(["read_file"], []).Permits("remember"));
+        Assert.True(new AgentSharpLib.Context.ToolPolicy([], []).Permits("remember"));
+        Assert.True(new AgentSharpLib.Context.ToolPolicy(null, ["remember"]).Permits("remember"));
+    }
+
+    [Fact]
     public void NoToolsLines_MeansNoRestriction()
     {
         Assert.Null(Parse("").Tools);

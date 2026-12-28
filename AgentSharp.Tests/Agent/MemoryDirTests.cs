@@ -66,6 +66,22 @@ public class MemoryDirTests : IDisposable
     }
 
     [Fact]
+    public async Task ACalledPersonasOwnMemory_IsItsOwn_NotTheCallers()
+    {
+        var llm = new FakeStreamingLlmClient()
+            .Enqueue(new ToolUseStart("t1", "remember"), new ToolInputDelta("{\"entry\":\"RAY-SAYS\",\"scope\":\"persona\"}"), new ToolUseEnd(), new StreamDone("tool_use"))
+            .Enqueue(new TextDelta("done"), new StreamDone("end_turn"));
+        var session = await new AgentBuilder().WithLlmClient(llm).WithoutProjectScan().WithSuperPrompt("andy")
+            .WithSessionManager(new SessionManager(Path.Combine(_root, "out"))).BuildAsync();
+
+        await session.CallWithToolAsync(["ray"], "one");
+
+        var folder = session.SessionFolder!;
+        Assert.Contains("RAY-SAYS", File.ReadAllText(Own(folder, "ray")));
+        Assert.DoesNotContain("RAY-SAYS", File.ReadAllText(Own(folder, "andy")));
+    }
+
+    [Fact]
     public async Task ALoadedSession_ReusesItsMemory_AsACopyInTheNextVersion()
     {
         var session = await Build(null);

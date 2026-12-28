@@ -22,7 +22,7 @@ So after a handoff, a sub-agent can be running on a different persona's prompt f
 A conversation has a session folder, `<persona>-session-<time>-v0.1`, in `c:\Pando` (change it with `--output-root` or `AGENT_OUTPUT_ROOT`). Each persona has a folder beneath it, those it
 
 `/load` makes the next version of the loaded session's folder (`-v0.2`, `-v0.3`, ...): a copy of its persona folders, where the resumed conversation works and writes its new history and transcripts. The loaded version is left as it was.
-calls (or that are delegated to) nest beneath the caller's or referrer's, and a sub-agent nests beneath the persona that spawned it:
+calls (or that are delegated to) nest beneath the caller's or referrer's, numbered for each call (`andy/ray/1`, `andy/ray/2`; a folder is made only when a file goes into it), and a sub-agent nests beneath the persona that spawned it:
 `<session folder>/andy/maxine/fart-sound-coder/`. Relative paths are written there and shell commands start there. An absolute path still goes where it says.
 For the persona you are chatting with, writing to a file the project already has changes that file rather than making a copy.
 

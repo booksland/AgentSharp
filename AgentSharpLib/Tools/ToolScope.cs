@@ -25,7 +25,7 @@ public sealed class ToolScope
     public string? Persona { get; set; }
 
     /// <summary>Tools this scope refuses whoever is in charge, by name, each with what a persona that tries it is told (a called persona may not
-    /// <c>handoff</c> or <c>call</c>; a call without memory refuses <c>remember</c>). They are left out of the tool list too. Null: none.</summary>
+    /// <c>handoff</c> or <c>call</c>). They are left out of the tool list too. Null: none.</summary>
     public IReadOnlyDictionary<string, string>? Denied { get; init; }
 
     /// <summary>True if the persona in charge may use <paramref name="tool"/>.</summary>

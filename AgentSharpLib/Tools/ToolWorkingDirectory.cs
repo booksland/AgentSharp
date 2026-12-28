@@ -30,6 +30,36 @@ public static class ToolWorkingDirectory
         return new Both(new Restore(Own, previous), () => EditsProject.Value = edited);
     }
 
+    /// <summary>
+    /// Output folders are only made when a file goes into them, but a shell command needs its folder to exist before it can start there.
+    /// This makes <paramref name="folder"/> if it is this conversation's own and missing, and on disposal takes away
+    /// whatever it made that is still empty.
+    /// </summary>
+    public static IDisposable Materialize(string folder)
+    {
+        var made = new List<string>();   // deepest first
+        var full = Path.GetFullPath(folder);
+        if (string.Equals(full, Own.Value, StringComparison.OrdinalIgnoreCase))
+        {
+            for (var dir = full; dir is not null && !Directory.Exists(dir); dir = Path.GetDirectoryName(dir))
+                made.Add(dir);
+            if (made.Count > 0) Directory.CreateDirectory(full);
+        }
+        return new RemoveEmpty(made);
+    }
+
+    private sealed class RemoveEmpty(List<string> made) : IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (var dir in made)
+            {
+                try { Directory.Delete(dir, recursive: false); }   // refuses a folder with anything in it
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
+            }
+        }
+    }
+
     /// <summary>The full path to create or overwrite.</summary>
     public static string ResolveForWrite(string path)
     {

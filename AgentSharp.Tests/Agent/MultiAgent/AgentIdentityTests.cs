@@ -35,8 +35,7 @@ public class AgentIdentityTests
             await tool.ExecuteAsync(JsonSerializer.SerializeToElement(new { name = "../fart coder", task = "look" }));
             await tool.ExecuteAsync(JsonSerializer.SerializeToElement(new { name = "../fart coder", task = "look" }));
 
-            Assert.True(Directory.Exists(Path.Combine(root, "fart-coder")));
-            Assert.True(Directory.Exists(Path.Combine(root, "fart-coder-2")));
+            Assert.Empty(Directory.GetDirectories(root));   // neither made a file, so neither has a folder
             Assert.Equal(root, ToolWorkingDirectory.Current);
         }
         finally { Directory.Delete(root, recursive: true); }

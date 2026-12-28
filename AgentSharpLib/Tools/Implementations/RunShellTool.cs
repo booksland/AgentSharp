@@ -65,8 +65,10 @@ public partial class RunShellTool : ToolBase
             return ToolResult.Error(BashExpandsPowerShellMessage);
 
         Process? process = null;
+        IDisposable? madeFolder = null;
         try
         {
+            madeFolder = ToolWorkingDirectory.Materialize(workingDir);
             // Determine shell based on OS
             var (shell, shellArgs) = GetShellCommand(command, GetOptionalString(input, "shell"));
 
@@ -155,6 +157,7 @@ public partial class RunShellTool : ToolBase
         finally
         {
             process?.Dispose();
+            madeFolder?.Dispose();   // the folder goes again if the command left nothing in it
         }
     }
 

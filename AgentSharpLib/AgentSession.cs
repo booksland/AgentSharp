@@ -678,15 +678,18 @@ public sealed class AgentSession
                 finally { if (parallel) slots.Release(); }
             }
 
-            // A new folder for one conversation: the persona's id, "-2" and so on if that is taken.
+            // The folder for one conversation: the next number not taken (1, 2, ...) in the persona's folder beneath the parent. The number is
+            // taken now, but the folder is only made when a file goes into it.
             string? CreatePersonaFolder(string key, string? parent)
             {
                 if (parent is null) return null;
                 lock (folderLock)
                 {
-                    var folder = Path.Combine(parent, key);
-                    for (var n = 2; Path.Exists(folder); n++) folder = Path.Combine(parent, $"{key}-{n}");
-                    return CreateOutputFolder(folder);
+                    var n = 1;
+                    while (Path.Exists(Path.Combine(parent, key, $"{n}")) || _personaFolders.ContainsKey(Path.Combine(parent, key, $"{n}"))) n++;
+                    var folder = Path.Combine(parent, key, $"{n}");
+                    _personaFolders.TryAdd(folder, 0);
+                    return folder;
                 }
             }
 
@@ -730,13 +733,12 @@ public sealed class AgentSession
                 var referrals = new List<Referral>();
                 var started = new List<CallAnswer>();    // conversations this one started by delegating, in order
                 string? handedBack = null;
-                var loopTools = Tools;
+                // Its own tool list: the session's "remember" would save "my own memory" to the persona in charge, not to this one.
+                var loopTools = new ToolRegistry();
+                foreach (var tool in Tools.All)
+                    loopTools.Register(tool is MemoryTool && Memory is not null ? new MemoryTool(Memory, () => key) : tool);
                 if (mayRefer)
-                {
-                    loopTools = new ToolRegistry();
-                    foreach (var tool in Tools.All) loopTools.Register(tool);
                     loopTools.Register(new ReferTool(() => PersonaRegistry.Current, key, callerKey, (r, tct) => HandleReferralAsync(r)));
-                }
                 var loop = new AgentLoop(Llm, loopTools, Approval, systemPrompt, own, MaxTokens, MaxIterations, output, Usage,
                     toolScope: new ToolScope { Persona = key, Denied = CalledPersonaDenials() }, identityReminder: IdentityReminderFor(key))
                 {

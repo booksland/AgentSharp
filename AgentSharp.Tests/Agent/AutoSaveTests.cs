@@ -377,6 +377,8 @@ public class AutoSaveTests : IDisposable
         llm.Enqueue(Reply("hi"));
         llm.Enqueue(Reply("Ray answers."));
         llm.Enqueue(Reply("Ray answers again."));
+        llm.Enqueue(new ToolUseStart("w1", "write_file"), new ToolInputDelta("{\"path\":\"a.txt\",\"content\":\"x\"}"), new ToolUseEnd(), new StreamDone("tool_use"));
+        llm.Enqueue(Reply("written"));
         var session = await BuildAsync(llm, "andy");
 
         await session.SendAsync("hello");
@@ -386,8 +388,10 @@ public class AutoSaveTests : IDisposable
         var andy = Path.Combine(session.SessionFolder!, "andy");
         Assert.StartsWith("andy-session-", Path.GetFileName(session.SessionFolder));
         Assert.True(Directory.Exists(andy));
-        Assert.True(Directory.Exists(Path.Combine(andy, "ray")));
-        Assert.True(Directory.Exists(Path.Combine(andy, "ray-2")));
+        Assert.False(Directory.Exists(Path.Combine(andy, "ray")));          // neither call made a file
+
+        await session.CallAsync(["ray"], "write one");
+        Assert.True(File.Exists(Path.Combine(andy, "ray", "3", "a.txt")));   // numbered per call, made when a file goes in
     }
 
     [Fact]
