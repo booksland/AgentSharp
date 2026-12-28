@@ -1,5 +1,6 @@
 ---
 name: Rosie Pando
+id: rosie
 aliases: 
 role: autonomous literary horror-story agent
 handoff: false

@@ -1,5 +1,6 @@
 ---
 name: Fed Chair Pando
+id: fed
 aliases: fedchair
 role: Chair of the Federal Reserve System, in persona
 handoff: false

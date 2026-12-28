@@ -135,7 +135,7 @@ public sealed class AgentSession
         (IReadOnlyList<string> Personas, string Prompt, bool Parallel, CallIsolation Isolation, CallReferral Referral, bool Ordered)? call = null;
         string reply;
         // The persona in charge works in its folder beneath the session's.
-        var outputFolder = _useCustomSystemPrompt ? null : CreateOutputFolder(PersonaFolder(SystemPromptBuilder.ResolveKey(_superPrompt)));
+        var outputFolder = _useCustomSystemPrompt ? null : CreateOutputFolder(PersonaFolder(SystemPromptBuilder.ResolveId(_superPrompt)));
         using var workingFolder = ToolWorkingDirectory.Use(outputFolder, editsProject: true);
         var subAgents = SubAgentLog.Begin();
         try
@@ -146,12 +146,12 @@ public sealed class AgentSession
             Output.TurnStart(History.TurnCount + 1);
             // Prompts the app itself sends (checkpoints, retries) are not uses of the persona.
             if (kind is PromptKind.Std or PromptKind.Ini && !_useCustomSystemPrompt)
-                PersonaUsage?.Record(SystemPromptBuilder.ResolveKey(_superPrompt));
+                PersonaUsage?.Record(SystemPromptBuilder.ResolveId(_superPrompt));
             reply = await (AgentFlags.SyncMode
                 ? Loop.RunTurnNonStreamingAsync(message, ct, kind)
                 : Loop.RunTurnStreamingAsync(message, ct, kind));
             if (!_useCustomSystemPrompt)
-                RecordOutput(History, SystemPromptBuilder.ResolveAgentName(_superPrompt), subAgents, outputFolder);
+                RecordOutput(History, PersonaIds.Ref(SystemPromptBuilder.ResolveId(_superPrompt)), subAgents, outputFolder);
         }
         finally
         {
@@ -224,8 +224,8 @@ public sealed class AgentSession
         {
             try
             {
-                var persona = SystemPromptBuilder.ResolveKey(handoff.Persona);
-                var stack = handoff.Stack.Select(SystemPromptBuilder.ResolveKey).ToList();
+                var persona = SystemPromptBuilder.ResolveId(handoff.Persona);
+                var stack = handoff.Stack.Select(SystemPromptBuilder.ResolveId).ToList();
                 _superPrompt = persona;
                 _handoffStack.AddRange(stack);
             }
@@ -378,7 +378,7 @@ public sealed class AgentSession
     public HandoffState? HandoffState =>
         _useCustomSystemPrompt
             ? null
-            : new HandoffState(_handoffStack.ToList(), SystemPromptBuilder.ResolveKey(_superPrompt));
+            : new HandoffState(_handoffStack.ToList(), SystemPromptBuilder.ResolveId(_superPrompt));
 
     /// <summary>
     /// Return the conversation to the persona that handed it over, popping it off
@@ -426,8 +426,8 @@ public sealed class AgentSession
 
     private static string? ReferralName(CallReferral? r) => r?.Mode switch { ReferralMode.Follow => "follow", ReferralMode.None => "none", _ => null };
 
-    /// <summary>One conversation of a call: who answered, what, its history, what was recorded of it (null if shown live) and what it referred.</summary>
-    private sealed record CallAnswer(string Persona, string Reply, ConversationHistory History, RecordingAgentOutput? Recording, List<Referral> Referrals);
+    /// <summary>One conversation of a call: who answered, what, its history, how much of that was there before (skipped when it is added to the caller's), what was recorded of it (null if shown live) and what it referred.</summary>
+    private sealed record CallAnswer(string Persona, string Reply, ConversationHistory History, int Skip, RecordingAgentOutput? Recording, List<Referral> Referrals);
 
     /// <summary>
     /// What the <c>/call</c> command runs: the same <c>call</c> tool the model uses, so both are checked and queued by one piece of
@@ -438,8 +438,9 @@ public sealed class AgentSession
     {
         if (Tools.Get("call") is not { } tool || _handoff is null)
             throw new InvalidOperationException("The call tool is not available in this session (a custom system prompt, or handoff is switched off).");
-        _handoff.CurrentPersona = _useCustomSystemPrompt ? "" : SystemPromptBuilder.ResolveKey(_superPrompt);
-        var input = JsonSerializer.SerializeToElement(new { personas, prompt, parallel, nohistory = isolation.NoHistory, nomemory = isolation.NoMemory, nofiles = isolation.NoFiles, referral = ReferralName(referral), limit = referral is { } rl && rl != CallReferral.Default ? rl.Total : (int?)null, depth = referral is { Mode: ReferralMode.Delegate } rd && rd != CallReferral.Default ? rd.Depth : (int?)null, handback = referral is { Mode: ReferralMode.Delegate, Assess: false }, ordered });
+        _handoff.CurrentPersona = _useCustomSystemPrompt ? "" : SystemPromptBuilder.ResolveId(_superPrompt);
+        var input = JsonSerializer.SerializeToElement(new { personas, prompt, parallel, nohistory = isolation.NoHistory && !isolation.NoHistoryFirst, nomemory = isolation.NoMemory && !isolation.NoMemoryFirst, nofiles = isolation.NoFiles && !isolation.NoFilesFirst,
+            nohistory_first = isolation.NoHistoryFirst, nomemory_first = isolation.NoMemoryFirst, blind_first = isolation.NoFilesFirst, referral = ReferralName(referral), limit = referral is { } rl && rl != CallReferral.Default ? rl.Total : (int?)null, depth = referral is { Mode: ReferralMode.Delegate } rd && rd != CallReferral.Default ? rd.Depth : (int?)null, handback = referral is { Mode: ReferralMode.Delegate, Assess: false }, ordered });
         // What the user typed, as it goes on the record: the command line itself, so the transcript shows it as the caller's prompt.
         // The line as the user typed it (options where they put them), when there is one; otherwise one rebuilt from what was asked for.
         var commandText = !string.IsNullOrWhiteSpace(typedCommand) ? typedCommand.Trim() : $"/call {(parallel ? "" : CallRequest.NoParallel + " ")}{(ordered ? CallRequest.OrderedOption + " " : "")}{isolation.Options}{(referral ?? CallReferral.Default).Options}{string.Join(' ', personas)} {prompt}";
@@ -473,8 +474,8 @@ public sealed class AgentSession
         if (string.IsNullOrWhiteSpace(prompt))
             throw new ArgumentException("There is no prompt to put to them.", nameof(prompt));
 
-        var issuer = SystemPromptBuilder.ResolveKey(_superPrompt);
-        var keys = personas.Select(SystemPromptBuilder.ResolveKey).Distinct().ToList(); // validates all before changing anything
+        var issuer = SystemPromptBuilder.ResolveId(_superPrompt);
+        var keys = personas.Select(SystemPromptBuilder.ResolveId).Distinct().ToList(); // validates all before changing anything
         if (keys.Remove(issuer))
             Output.Warning($"{SystemPromptBuilder.ResolveAgentName(issuer)} is the one calling, so was not called.");
         if (keys.Count == 0)
@@ -489,8 +490,11 @@ public sealed class AgentSession
             // call, numbered like any prompt; then a local record of who was called, with what and how. Both are there for the auto-save at the end and
             // any later /save. The targets do not start from them: they copy the history as it was before, so none sees the command line.
             var copyCount = History.Count;
+            // Who has answered before this call, for the "-first" options: decided once, so everyone in the call is judged on the same conversation.
+            var answeredBefore = Transcripts.ConversationTranscript.ContributorIds(History, issuer)
+                .Where(c => c.Responses > 0).Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (commandText is not null) History.AddUserMessage(commandText);
-            History.AddHandoffRecord($"Call: {SystemPromptBuilder.ResolveAgentName(issuer)} -> {string.Join(", ", keys.Select(SystemPromptBuilder.ResolveAgentName))} " +
+            History.AddHandoffRecord($"Call: {PersonaIds.Ref(issuer)} -> {string.Join(", ", keys.Select(PersonaIds.Ref))} " +
                                      $"({keys.Count} Pando Intellectual{(keys.Count == 1 ? "" : "s")}, {(parallel ? "in parallel" : "one at a time")}{isolation.Describe()}{(referral ?? CallReferral.Default).Describe()}{(ordered && parallel ? ", shown in the order given" : "")}). Prompt: {prompt}");
             // Its saves are named for how referrals are handled and who was called: call-delegate-ray-donald, call-follow-world.
             var mode = (referral ?? CallReferral.Default).Mode switch { ReferralMode.Follow => "follow", ReferralMode.None => "noreferral", _ => "delegate" };
@@ -499,7 +503,7 @@ public sealed class AgentSession
             var callFolder = PersonaFolder(issuer);
             var folderLock = new object();
             if (keys.Count >= 3)
-                Output.Info($"Calling {keys.Count} Pando Intellectuals{(parallel ? (keys.Count > MaxParallelCalls ? $", {MaxParallelCalls} at a time" : "") : ", one at a time")}: {string.Join(", ", keys)}");
+                Output.Info($"Calling {keys.Count} Pando Intellectuals{(parallel ? (keys.Count > MaxParallelCalls ? $", {MaxParallelCalls} at a time" : "") : ", one at a time")}: {string.Join(", ", keys.Select(PersonaIds.DisplayName))}");
 
             var main = History;
             var startCount = copyCount;
@@ -563,7 +567,7 @@ public sealed class AgentSession
                         foreach (var group in take)
                         {
                             var (target, number) = (group.Key, Interlocked.Increment(ref serial) - 1);
-                            var names = group.Select(r => SystemPromptBuilder.ResolveAgentName(r.From)).Distinct().ToList();
+                            var names = group.Select(r => PersonaIds.Ref(r.From)).Distinct().ToList();
                             var via = $"referred by {string.Join(", ", names.Take(3))}{(names.Count > 3 ? $" and {names.Count - 3} others" : "")}";
                             var task = Task.Run(() => AskLimitedAsync(target, number, via, record: true));
                             round.Add(task);
@@ -612,7 +616,7 @@ public sealed class AgentSession
             void AppendAnswer(CallAnswer done)
             {
                 if (done.Recording is { } recorded) console(() => recorded.Replay(Output));
-                foreach (var message in done.History.Messages.Skip(isolation.NoHistory ? 0 : startCount))
+                foreach (var message in done.History.Messages.Skip(done.Skip))
                     main.AddRestored(message);
                 results.Add(new CallResult(done.Persona, done.Reply));
             }
@@ -624,7 +628,7 @@ public sealed class AgentSession
                 finally { if (parallel) slots.Release(); }
             }
 
-            // A new folder for one conversation: the persona's nickname, "-2" and so on if that is taken.
+            // A new folder for one conversation: the persona's id, "-2" and so on if that is taken.
             string? CreatePersonaFolder(string key, string? parent)
             {
                 if (parent is null) return null;
@@ -642,7 +646,9 @@ public sealed class AgentSession
             {
                 // Its own copy of the conversation as it is now, numbered as if the conversations before it had been held.
                 var own = main.Copy(startCount, extraPrompts: numbering + commandPrompts);
-                if (isolation.NoHistory)
+                // A persona that has answered before is not held to the restrictions meant for a first answer.
+                var kept = isolation.For(answeredBefore.Contains(key));
+                if (kept.NoHistory)
                 {
                     // No history: nothing of the conversation, only the prompt. The numbering still goes on from where it is, so the transcript stays consistent.
                     var (questions, turns) = (own.QuestionCount, own.TurnCount);
@@ -659,14 +665,15 @@ public sealed class AgentSession
 
                 // Whether it may say the prompt is not its own: in every mode but none, and when delegating only if a chain may still grow.
                 var mayRefer = plan.Mode == ReferralMode.Follow || (plan.Mode == ReferralMode.Delegate && depth < plan.Depth);
-                var reason = $"called to answer one prompt{(via is null ? "" : $", {via}")}; control returns to {callerKey} by itself afterwards, so do not hand off or return";
-                var handoffRecord = $"Handoff: {callerName} -> {name} ({reason}). PI stack: " +
-                                    $"{string.Join(" > ", stackKeys.Select(SystemPromptBuilder.ResolveAgentName))} > {name} (current)";
+                var reason = $"called to answer one prompt{(via is null ? "" : $", {via}")}; control returns to {PersonaIds.Ref(callerKey)} by itself afterwards, so do not hand off or return";
+                var handoffRecord = $"Handoff: {PersonaIds.Ref(callerKey)} -> {PersonaIds.Ref(key)} ({reason}). PI stack: " +
+                                    $"{string.Join(" > ", stackKeys.Append(key).Select(PersonaIds.Ref))} (current)";
+                reason = PersonaIds.Display(reason);
                 if (ownFolder is not null)
                     reason += $". Your own output folder is {ownFolder}: files you write by a relative path go there and your shell commands start there, " +
                               $"so write your files there. The project is in {Project.WorkingDirectory} (give it as working_directory to run a command on it)";
                 var contextReason = mayRefer ? reason + ". If the prompt is not yours, say so with the refer tool (naming who it belongs with) instead of answering it" : reason;
-                var systemPrompt = new SystemPromptBuilder(isolation.NoFiles ? Project.WithoutFileTree() : Project, isolation.NoMemory ? null : Memory, key, offerHandoff: false,   // a called persona only answers: no handoff catalog to tempt it
+                var systemPrompt = new SystemPromptBuilder(kept.NoFiles ? Project.WithoutFileTree() : Project, kept.NoMemory ? null : Memory, key, offerHandoff: false,   // a called persona only answers: no handoff catalog to tempt it
                     handoffContext: HandoffContextText(callerKey, callerName, key, contextReason, returning: false), returnTo: null, handoffStack: stackKeys).Build();   // no "return" to offer: the call hands control back itself
 
                 var referrals = new List<Referral>();
@@ -680,7 +687,7 @@ public sealed class AgentSession
                     loopTools.Register(new ReferTool(() => PersonaRegistry.Current, key, callerKey, (r, tct) => HandleReferralAsync(r)));
                 }
                 var loop = new AgentLoop(Llm, loopTools, Approval, systemPrompt, own, MaxTokens, MaxIterations, output, Usage,
-                    toolScope: new ToolScope { Persona = key, Denied = CalledPersonaDenials(isolation) }, identityReminder: IdentityReminderFor(key))
+                    toolScope: new ToolScope { Persona = key, Denied = CalledPersonaDenials(kept) }, identityReminder: IdentityReminderFor(key))
                 {
                     Identity = new AgentIdentity(SubAgent.NewId(), name, name)   // a sub-agent in its own right: tool lines and approval prompts show "name #id"
                 };
@@ -698,7 +705,7 @@ public sealed class AgentSession
                 };
 
                 own.AddHandoffRecord(handoffRecord);
-                output.Handoff(handoffRecord);
+                output.Handoff(PersonaIds.Display(handoffRecord));
                 output.SystemPrompt(PromptKind.Ini, own.QuestionCount + 1, prompt, name);
                 output.TurnStart(own.TurnCount + 1);
                 PersonaUsage?.Record(key);
@@ -721,16 +728,16 @@ public sealed class AgentSession
                 // What it referred, then the conversations it started, go into its own history ahead of its return, so a transcript reads in order
                 // and shows a delegated conversation one step further in than the one that started it.
                 foreach (var r in referrals)
-                    own.AddHandoffRecord($"Referral: {name} -> {ReferralTarget(r)} ({r.Kind}){(r.Reason.Length > 0 ? $": {r.Reason}" : "")}");
+                    own.AddHandoffRecord($"Referral: {PersonaIds.Ref(key)} -> {(r.ToCaller ? $"{PersonaIds.Ref(callerKey)} (the caller)" : r.To is null ? "no one" : PersonaIds.Ref(r.To))} ({r.Kind}){(r.Reason.Length > 0 ? $": {r.Reason}" : "")}");
                 foreach (var child in started)
-                    foreach (var message in child.History.Messages.Skip(isolation.NoHistory ? 0 : startCount))
+                    foreach (var message in child.History.Messages.Skip(child.Skip))
                         own.AddRestored(message);
-                RecordOutput(own, name, subAgents, ownFolder);
-                var back = $"Return: {name} -> {callerName} (answered the call; control is back with {callerKey}). PI stack: {DescribeHandoffStack()}";
+                RecordOutput(own, PersonaIds.Ref(key), subAgents, ownFolder);
+                var back = $"Return: {PersonaIds.Ref(key)} -> {PersonaIds.Ref(callerKey)} (answered the call; control is back with {PersonaIds.Ref(callerKey)}). PI stack: {RecordStack()}";
                 own.AddHandoffRecord(back);
-                output.Handoff(back);
+                output.Handoff(PersonaIds.Display(back));
                 if (baton is not null && recording is not null) baton.Finished(recording);   // the next one waiting gets the screen
-                return new CallAnswer(key, reply, own, baton is null ? recording : null, referrals);   // null: it was shown as it ran
+                return new CallAnswer(key, reply, own, kept.NoHistory ? 0 : startCount, baton is null ? recording : null, referrals);   // null: it was shown as it ran
 
                 // Who a referral points at, for the screen and the record: a persona, "Andy Pando (the caller)" or "no one".
                 string ReferralTarget(Referral r) =>
@@ -828,8 +835,8 @@ public sealed class AgentSession
 
     private void HandoffCore(string superPrompt, string? reason)
     {
-        var to = SystemPromptBuilder.ResolveKey(superPrompt); // validate before changing anything
-        if (!_useCustomSystemPrompt && to == SystemPromptBuilder.ResolveKey(_superPrompt))
+        var to = SystemPromptBuilder.ResolveId(superPrompt); // validate before changing anything
+        if (!_useCustomSystemPrompt && to == SystemPromptBuilder.ResolveId(_superPrompt))
             return;
 
         // Keep what the conversation looks like before the switch, with a transcript. Taken here, at the
@@ -841,7 +848,7 @@ public sealed class AgentSession
         // The persona being left goes on the stack so the conversation can be returned to it.
         // A custom system prompt is not a persona, so there is nothing to return to.
         if (!_useCustomSystemPrompt)
-            _handoffStack.Add(SystemPromptBuilder.ResolveKey(_superPrompt));
+            _handoffStack.Add(SystemPromptBuilder.ResolveId(_superPrompt));
         ApplyHandoff(to, reason, returning: false);
     }
 
@@ -851,7 +858,7 @@ public sealed class AgentSession
     /// now (a custom system prompt is named after the persona the session was built with, like any other). <see cref="AutoSave"/> uses it too, with its own kinds ("trim-before", "handoff-donald").
     /// </summary>
     public string SaveName(string kind) =>
-        $"{SystemPromptBuilder.ResolveKey(_superPrompt)}-{kind}-{LocalTime.FileStamp(DateTimeOffset.Now)}";
+        $"{SystemPromptBuilder.ResolveId(_superPrompt)}-{kind}-{LocalTime.FileStamp(DateTimeOffset.Now)}";
 
     /// <summary>
     /// Save the conversation now, programmatically: no checkpoint prompt and no model call, so it is
@@ -935,11 +942,9 @@ public sealed class AgentSession
     {
         // Two spellings of each persona: the nickname ("ray") is what the model is told, as it is what the
         // handoff tool takes; the full name ("Ray Pando") is for people, on the console and in transcripts.
-        var fromKey = _useCustomSystemPrompt ? "the previous assistant" : SystemPromptBuilder.ResolveKey(_superPrompt);
+        var fromKey = _useCustomSystemPrompt ? "the previous assistant" : SystemPromptBuilder.ResolveId(_superPrompt);
         var fromName = _useCustomSystemPrompt ? "the previous assistant" : SystemPromptBuilder.ResolveAgentName(_superPrompt);
-        var toName = SystemPromptBuilder.ResolveAgentName(to);
-        var verb = returning ? "returned" : "handed over";
-        var because = string.IsNullOrWhiteSpace(reason) ? "" : $" Reason: {reason.Trim().TrimEnd('.', ' ')}.";
+        var fromRef = _useCustomSystemPrompt ? fromName : PersonaIds.Ref(fromKey);
 
         _superPrompt = to;
         _useCustomSystemPrompt = false;
@@ -947,11 +952,11 @@ public sealed class AgentSession
         Loop = CreateLoop(Loop.History);
 
         // A record in the history, so the saved session and its transcript show where the persona changed
-        // (the same text goes to the console). Full names; never sent to the provider.
-        var record = $"{(returning ? "Return" : "Handoff")}: {fromName} -> {toName}" +
-                     $"{(string.IsNullOrWhiteSpace(reason) ? "" : $" ({reason.Trim()})")}. PI stack: {DescribeHandoffStack()}";
+        // (the same text, with display names, goes to the console). Never sent to the provider.
+        var record = $"{(returning ? "Return" : "Handoff")}: {fromRef} -> {PersonaIds.Ref(to)}" +
+                     $"{(string.IsNullOrWhiteSpace(reason) ? "" : $" ({reason.Trim()})")}. PI stack: {RecordStack()}";
         Loop.History.AddHandoffRecord(record);
-        Output.Handoff(record);
+        Output.Handoff(PersonaIds.Display(record));
     }
 
     /// <summary>What a persona is told when the conversation is handed or returned to it (see <see cref="ApplyHandoff"/>).</summary>
@@ -963,7 +968,7 @@ public sealed class AgentSession
         return $"This conversation was {verb} to you by {fromKey}.{because} " +
                $"Assistant turns earlier in the history were written by {fromKey} or an earlier Pando Intellectual" +
                (returning ? ", including you before the handoff" : "") + ", " +
-               $"not by you now. You are {toName} ({SystemPromptBuilder.ResolveKey(to)}), not {fromName}: if the user asks who you are, " +
+               $"not by you now. You are {toName} ({SystemPromptBuilder.ResolveId(to)}), not {fromName}: if the user asks who you are, " +
                $"answer as {toName}, a Pando Intellectual, whatever name the earlier turns used for the assistant. Continue from where it left off, in your own voice.";
     }
 
@@ -973,10 +978,13 @@ public sealed class AgentSession
     /// "(empty)" when the conversation was never handed over (or has been returned all the way). The
     /// model is shown the same stack by nickname, in the system prompt.
     /// </summary>
-    public string DescribeHandoffStack() =>
+    public string DescribeHandoffStack() => PersonaIds.Display(RecordStack());
+
+    /// <summary>The handoff stack as records hold it, by id.</summary>
+    private string RecordStack() =>
         _handoffStack.Count == 0
             ? "(empty)"
-            : $"{string.Join(" > ", _handoffStack.Select(SystemPromptBuilder.ResolveAgentName))} > {SystemPromptBuilder.ResolveAgentName(_superPrompt)} (current)";
+            : $"{string.Join(" > ", _handoffStack.Append(SystemPromptBuilder.ResolveId(_superPrompt)).Select(PersonaIds.Ref))} (current)";
 
     /// <summary>
     /// Write a Q&amp;A transcript of the current conversation into the project
@@ -1034,7 +1042,7 @@ public sealed class AgentSession
         var chained = options is { Chain: true } ? HistoryChain.Expand(History, Sessions) : null;
         chainNote = chained?.Describe();
         return ConversationTranscript.Write(chained?.History ?? History, SystemPrompt, directory, name, Usage, options,
-            _useCustomSystemPrompt ? null : SystemPromptBuilder.ResolveKey(_superPrompt), summary);
+            _useCustomSystemPrompt ? null : SystemPromptBuilder.ResolveId(_superPrompt), summary);
     }
 
     /// <summary>Once the conversation has passed between personas, a line saying who is in charge now. Earlier assistant
@@ -1043,7 +1051,7 @@ public sealed class AgentSession
         _useCustomSystemPrompt || (_handoffStack.Count == 0 && _handoffContext is null) ? null : IdentityReminderFor(_superPrompt);
 
     private static string IdentityReminderFor(string persona) =>
-        $"[Note from the application: you are {SystemPromptBuilder.ResolveAgentName(persona)} ({SystemPromptBuilder.ResolveKey(persona)}), a Pando Intellectual; say so if asked who you are. " +
+        $"[Note from the application: you are {SystemPromptBuilder.ResolveAgentName(persona)} ({SystemPromptBuilder.ResolveId(persona)}), a Pando Intellectual; say so if asked who you are. " +
         "Earlier assistant turns may have been written by other Pando Intellectuals; they were not you. Answer as yourself.]";
 
     private AgentLoop CreateLoop(ConversationHistory? history)
@@ -1051,7 +1059,7 @@ public sealed class AgentSession
         var returnTo = _handoffStack.Count > 0 ? _handoffStack[^1] : null;
         if (_handoff is not null)
         {
-            _handoff.CurrentPersona = _useCustomSystemPrompt ? "" : SystemPromptBuilder.ResolveKey(_superPrompt);
+            _handoff.CurrentPersona = _useCustomSystemPrompt ? "" : SystemPromptBuilder.ResolveId(_superPrompt);
             _handoff.ReturnTo = returnTo;
         }
 
@@ -1059,10 +1067,10 @@ public sealed class AgentSession
             ? _customSystemPrompt!
             : new SystemPromptBuilder(Project, Memory, _superPrompt, offerHandoff: _handoff is not null,
                 handoffContext: _handoffContext, returnTo: returnTo, handoffStack: _handoffStack)
-                { OutputFolder = PersonaFolder(SystemPromptBuilder.ResolveKey(_superPrompt)) }.Build();
+                { OutputFolder = PersonaFolder(SystemPromptBuilder.ResolveId(_superPrompt)) }.Build();
 
         // Which tools the persona in charge may use; empty when a custom system prompt is in use (no persona).
-        _toolScope.Persona = _useCustomSystemPrompt ? "" : SystemPromptBuilder.ResolveKey(_superPrompt);
+        _toolScope.Persona = _useCustomSystemPrompt ? "" : SystemPromptBuilder.ResolveId(_superPrompt);
 
         var loop = new AgentLoop(Llm, Tools, Approval, systemPrompt, history, MaxTokens, MaxIterations, Output, Usage, toolScope: _toolScope,
             identityReminder: IdentityReminder())

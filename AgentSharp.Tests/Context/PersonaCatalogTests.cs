@@ -50,7 +50,7 @@ public class PersonaCatalogTests : IDisposable
         Assert.Equal("connie", catalog.Find("Consort")!.Key);
         Assert.Equal("cody", catalog.Find("code")!.Key);
         Assert.Equal("jeff-ray", catalog.Find("RJ")!.Key);
-        Assert.Equal(["andy", "connie", "donald", "lucy", "ray", "cody", "alchemist", "airia", "chinai", "claudai", "devman", "erica2", "expert-steven", "fr-chin", "fr-chow", "keeper", "lesley", "maxine", "pope7", "robin", "tomasz", "tracey", "uu3c"], catalog.HandoffKeys);
+        Assert.Equal(["andy", "connie", "donald", "lucy", "ray", "cody", "alchemist", "airia", "chinai", "claudai", "devman", "erica2", "expert-steven", "fr-chin", "fr-chow", "keeper", "lesley", "maxine", "pope7", "robin", "tomasz", "tracey", "uu3c"], catalog.HandoffIds);
     }
 
     [Theory]
@@ -102,7 +102,7 @@ public class PersonaCatalogTests : IDisposable
         Assert.Equal("zz-tutor", catalog.Keys[^1]);
         Assert.False(catalog.Find("zz-tutor")!.IsHandoffTarget);
         Assert.Equal(PersonaSource.User, catalog.Find("zz-tutor")!.Source);
-        Assert.DoesNotContain("zz-tutor", catalog.HandoffKeys);
+        Assert.DoesNotContain("zz-tutor", catalog.HandoffIds);
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public class PersonaCatalogTests : IDisposable
         Assert.StartsWith("**You are Andy Pando", catalog.Find("andy")!.Prompt);
         Assert.Contains(catalog.Warnings, w => w.Contains("andy") && w.Contains("cannot replace"));
         Assert.Equal(PersonaSource.Project, catalog.Find("scribe")!.Source);
-        Assert.Contains("scribe", catalog.HandoffKeys);
+        Assert.Contains("scribe", catalog.HandoffIds);
     }
 
     [Fact]
@@ -301,9 +301,9 @@ public class PersonaRetirementTests : IDisposable
         Assert.Equal("last good prompt", current.Find("retiree_one")!.Prompt);
         Assert.Equal("retiree_one", current.Find("ret1")!.Key);
         Assert.DoesNotContain("retiree_one", current.Keys);
-        Assert.DoesNotContain("retiree_one", current.HandoffKeys);
+        Assert.DoesNotContain("retiree_one", current.HandoffIds);
         Assert.Equal("last good prompt", SystemPromptBuilder.ResolveSuperPrompt("retiree_one"));
-        Assert.Equal("retiree_one", SystemPromptBuilder.KeyForName("Retiree"));
+        Assert.Equal("Retiree", PersonaIds.DisplayName("retiree_one"));
     }
 
     [Fact]

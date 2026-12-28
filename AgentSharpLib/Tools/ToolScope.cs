@@ -42,7 +42,7 @@ public sealed class ToolScope
 
         if (string.IsNullOrEmpty(Persona)) return null;
         var catalog = _catalog();
-        var persona = catalog.Find(Persona) ?? catalog.Retired.FirstOrDefault(p => p.Key == Persona);
+        var persona = catalog.Find(Persona) ?? catalog.Retired.FirstOrDefault(p => p.Id == Persona);
         if (persona?.Tools is { } policy && !policy.Permits(tool.Name))
             return $"The tool '{tool.Name}' is not available to {persona.Name} ({policy.Describe()}).";
         return null;

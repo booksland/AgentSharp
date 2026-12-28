@@ -12,7 +12,7 @@ public enum PersonaSource
 }
 
 /// <summary>One persona (superprompt): the name it is selected by, who it is, what it is for, and its prompt.</summary>
-/// <param name="Key">The --Superprompt name, taken from the file name without its extension.</param>
+/// <param name="Key">The nickname: the --Superprompt name, taken from the file name without its extension.</param>
 /// <param name="Aliases">Other accepted spellings of the key.</param>
 /// <param name="Name">The display name, such as "Andy Pando".</param>
 /// <param name="Prompt">The base system prompt: the file's text after its header.</param>
@@ -32,4 +32,11 @@ public sealed record Persona(
     int Order,
     PersonaSource Source,
     string Path,
-    ToolPolicy? Tools = null);
+    ToolPolicy? Tools = null)
+{
+    /// <summary>
+    /// The persona's permanent, unique identifier: what is stored and compared. Separate from the display <see cref="Name"/>, the nickname
+    /// (<see cref="Key"/>, the file name) and the <see cref="Aliases"/>. The file's <c>id:</c> line; the nickname when there is none.
+    /// </summary>
+    public string Id { get; init; } = Key;
+}

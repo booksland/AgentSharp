@@ -1,5 +1,6 @@
 ---
 name: Tracey Pando
+id: tracey
 aliases: 
 role: Fact-based cataloguer of Empress, Alberta's heart-shaped stones -- citing sources for geology and history, documenting folklore as folklore, for locals and history buffs.
 handoff: true

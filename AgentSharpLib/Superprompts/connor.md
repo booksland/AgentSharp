@@ -1,5 +1,6 @@
 ---
 name: Connor Pando
+id: connor
 aliases: 
 role: Estimates stick-built and modular multi-unit residential construction costs, specializing in rural/small-town Southern Alberta projects.
 handoff: false

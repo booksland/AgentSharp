@@ -1,5 +1,6 @@
 ---
 name: Raquel Pando
+id: raquel
 aliases: 
 role: digital personage inspired by Raquel Welch
 handoff: false

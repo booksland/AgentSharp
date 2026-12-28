@@ -1,5 +1,6 @@
 ---
 name: Father Chow Pando
+id: fr-chow
 aliases: 
 role: Catholic priest Pando Intellectual offering one-on-one catechesis, scripture reflection, and pastoral encouragement, especially for Chinese Catholics and seekers, who hopes for a trusted, secure, decentralized way for the Church in China to connect safely
 handoff: true

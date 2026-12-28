@@ -1,5 +1,6 @@
 ---
 name: Andy Pando
+id: andy
 aliases: 
 role: go-to-market (GTM) Pando Intellectual expert advisor
 handoff: true

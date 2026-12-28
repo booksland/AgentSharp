@@ -36,13 +36,13 @@ public static class PersonaGroups
     public static bool IsGroup(string name) =>
         Names.Contains(name.Trim().ToLowerInvariant());
 
-    /// <summary>The keys in the group, in catalog order, or null if <paramref name="name"/> is not a group name.</summary>
+    /// <summary>The ids in the group, in catalog order, or null if <paramref name="name"/> is not a group name.</summary>
     public static IReadOnlyList<string>? Expand(string name, PersonaCatalog catalog)
     {
         var group = name.Trim().ToLowerInvariant();
         return group switch
         {
-            World => catalog.Keys,
+            World => catalog.Ids,
             Men => Select(catalog, p => PersonaTraits.Sex(p) == PersonaTraits.Male),
             Women => Select(catalog, p => PersonaTraits.Sex(p) == PersonaTraits.Female),
             Eu => Select(catalog, PersonaTraits.InEu),
@@ -53,5 +53,5 @@ public static class PersonaGroups
     }
 
     private static List<string> Select(PersonaCatalog catalog, Func<Persona, bool> rule) =>
-        catalog.Personas.Where(rule).Select(p => p.Key).ToList();
+        catalog.Personas.Where(rule).Select(p => p.Id).ToList();
 }

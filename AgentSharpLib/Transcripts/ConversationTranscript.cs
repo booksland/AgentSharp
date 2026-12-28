@@ -131,16 +131,20 @@ public static class ConversationTranscript
     /// <summary>
     /// The personas that took part in <paramref name="history"/>, by display name, in the order they first appear, each with the number of
     /// responses it gave. The one the conversation started with is the first handoff record's "from" (else <paramref name="currentPersona"/>);
-    /// each handoff, return or call record then names who is answering next; <paramref name="currentPersona"/> (a display name; null under a
+    /// each handoff, return or call record then names who is answering next; <paramref name="currentPersona"/> (an id; null under a
     /// custom system prompt) is listed too, with none if it has not answered. A response is a prompt that got an answer, whoever sent the
     /// prompt (typed, queued by a handoff or call, checkpoint or loop nudge); an error answers nothing.
     /// </summary>
-    internal static List<(string Name, int Responses)> Contributors(ConversationHistory history, string? currentPersona)
+    internal static List<(string Name, int Responses)> Contributors(ConversationHistory history, string? currentPersona) =>
+        ContributorIds(history, currentPersona).Select(c => (PersonaIds.DisplayName(c.Id), c.Responses)).ToList();
+
+    /// <summary><see cref="Contributors"/> by id. <paramref name="currentPersona"/> is an id.</summary>
+    internal static List<(string Id, int Responses)> ContributorIds(ConversationHistory history, string? currentPersona)
     {
         var counts = new List<(string Name, int Responses)>();
         void Seen(string? name, int add = 0)
         {
-            name = name?.Trim();
+            name = PersonaIds.IdOf(name) ?? name?.Trim();   // a record holds a reference; currentPersona is the id itself
             if (string.IsNullOrEmpty(name)) return;
             var at = counts.FindIndex(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
             if (at < 0) counts.Add((name, add));
@@ -232,17 +236,17 @@ public static class ConversationTranscript
     /// <summary>The two display names in a handoff or return record, or null if the text is not one.</summary>
     private static (string From, string To)? HandoffRecordNames(string text)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(text, @"^(?:Handoff|Return): (.+?) -> (.+?)(?: \(|\. (?:PI|Handoff) stack:)");
+        var m = System.Text.RegularExpressions.Regex.Match(text, @"^(?:Handoff|Return): (.+?) -> (.+?)(?: \(|\. PI stack:)");
         return m.Success ? (m.Groups[1].Value, m.Groups[2].Value) : null;
     }
 
-    /// <summary>The personas, by key, in a "Handoff: Ray Pando -> Donald J. Pando (reason). ..." or "Return: ..." record.
+    /// <summary>The personas, by id, in a "Handoff: @{ray} -> @{donald} (reason). ..." or "Return: ..." record.
     /// A side that is not a known persona (a custom system prompt) is null.</summary>
     private static (string? From, string? To)? ParseHandoffRecord(string text)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(text, @"^(?:Handoff|Return): (.+?) -> (.+?)(?: \(|\. (?:PI|Handoff) stack:)");
+        var m = System.Text.RegularExpressions.Regex.Match(text, @"^(?:Handoff|Return): (.+?) -> (.+?)(?: \(|\. PI stack:)");
         return m.Success
-            ? (SystemPromptBuilder.KeyForName(m.Groups[1].Value), SystemPromptBuilder.KeyForName(m.Groups[2].Value))
+            ? (PersonaIds.IdOf(m.Groups[1].Value), PersonaIds.IdOf(m.Groups[2].Value))
             : null;
     }
 
@@ -318,7 +322,7 @@ public static class ConversationTranscript
                 currentNumber = message.Number;
                 currentQuestion = text;   // exactly as entered or passed on: no tidying of the case, spacing or wording
                 if (persona is not null && message.Kind is PromptKind.Std or PromptKind.Ini or PromptKind.Chk)
-                    currentQuestion = $"{persona}> {currentQuestion}";
+                    currentQuestion = $"{PersonaRegistry.Current.Find(persona)?.Key ?? persona}> {currentQuestion}";
                 segments = new List<AnswerSegment>();
             }
             else if (message.Role == MessageRole.Assistant && (message.Kind is PromptKind.Err || message.Kind.IsLocalRecord()))
@@ -334,6 +338,7 @@ public static class ConversationTranscript
                 var recordText = string.Join("\n\n", message.Content.OfType<TextBlock>().Select(b => b.Text));
                 if (message.Kind == PromptKind.Hnd && persona is not null && ParseHandoffRecord(recordText) is { To: { } switchedTo })
                     persona = switchedTo;
+                if (message.Kind == PromptKind.Hnd) recordText = PersonaIds.Display(recordText);
                 // A /status listing is columns of "label: value" lines; keep its line breaks.
                 qaPairs.Add((message.Kind == PromptKind.Sts ? Preformatted(recordText) : CapitalizeFirstLetter(recordText), new List<AnswerSegment>()));
                 askedAt?.Add(message.Timestamp);

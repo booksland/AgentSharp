@@ -1,3 +1,4 @@
+using AgentSharpLib.Context;
 using System.Text.Json;
 using System.Text;
 using AgentSharpLib.Memory;
@@ -474,7 +475,8 @@ public class AgentBuilderTests
         session.Handoff("ray", "needs the principles");
         var record = session.History.Messages[^1];
         Assert.Equal(PromptKind.Hnd, record.Kind);
-        Assert.Equal("Handoff: Andy Pando -> Ray Pando (needs the principles). PI stack: Andy Pando > Ray Pando (current)", record.GetText());
+        Assert.Equal("Handoff: Andy Pando -> Ray Pando (needs the principles). PI stack: Andy Pando > Ray Pando (current)", PersonaIds.Display(record.GetText()));
+        Assert.Equal("Handoff: @{andy} -> @{ray} (needs the principles). PI stack: @{andy} > @{ray} (current)", record.GetText());
 
         await session.SendAsync("go on");
 

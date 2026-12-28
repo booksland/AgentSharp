@@ -239,7 +239,7 @@ while (running)
                 IReadOnlyList<(Persona Persona, string Text, string Mark)> results =
                     [.. matches.Select(p => (p, p.Role, "")), .. mentions.Select(m => (m.Persona, m.Snippet, "*"))];
                 if (lucy.PersonaUsage is { } tally)
-                    results = tally.MostUsedFirst(results, r => r.Persona.Key);
+                    results = tally.MostUsedFirst(results, r => r.Persona.Id);
                 var found = results.Count;
                 if (found == 0)
                     Console.WriteLine($"No Pando Intellectuals match '{personaQuery}'.");
@@ -249,7 +249,7 @@ while (running)
                 foreach (var (persona, text, mark) in results)
                     Console.WriteLine($"  {persona.Key + mark,-14} {persona.Name} - {text}" +
                         (persona.Source == PersonaSource.BuiltIn ? "" : $" [{persona.Source.ToString().ToLowerInvariant()}]") +
-                        $" (used {uses?.GetValueOrDefault(persona.Key) ?? 0})");
+                        $" (used {uses?.GetValueOrDefault(persona.Id) ?? 0})");
                 if (results.Count < found)
                     Console.WriteLine($"Showing {results.Count} of {found}.");
                 break;
@@ -850,9 +850,10 @@ static void PrintHelp(string agentName)
           /? <query>                        Ask the answer engine: sends the prompt "ask_answer_engine <query>"
           /clear, /cls [persona] [prompt]   Start a new conversation with {agentName}, or with another persona (for example alchemist)
           /personas [n] [filter]            List the Pando Intellectuals, including ones created with create_digital; a filter matches names, aliases and superprompt text; most used first, n shows the first n
-          /call [--noparallel] [--nohistory] [--nomemory] [--nofiles] [--blind] <personas> <prompt>  Put the prompt to each listed persona (nicknames, aliases or groups) at the same time, each independent of the others;
+          /call [--noparallel] [--nohistory] [--nomemory] [--nofiles] [--blind[-first]] <personas> <prompt>  Put the prompt to each listed persona (nicknames, aliases or groups) at the same time, each independent of the others;
                                             at most {AgentSession.MaxParallelCalls} at a time; control returns to this one. --noparallel runs them one after another. --nohistory: no conversation history, only the prompt;
                                             --nomemory: no memory; --nofiles: no listing of the local files in the working folder; --blind: all three.
+                                            --nohistory-first, --nomemory-first, --blind-first: only for a persona that has not answered yet.
                                             A persona that says the prompt is not its own (refer tool) calls the one it names itself by default (--delegate [N], 16 in all;
                                             --depth M; --handback), or you do after everyone answered (--follow [N], 16), or nothing happens (--noreferral).
                                             Groups: {PersonaGroups.Summary}

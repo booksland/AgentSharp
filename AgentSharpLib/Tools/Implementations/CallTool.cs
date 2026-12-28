@@ -32,7 +32,7 @@ public sealed class CallTool : ToolBase
         "Their answers are in the history on the next prompt, where you can summarise or compare them. " +
         "Use it when the user writes \"call <personas> <prompt>\" or asks several Pando Intellectuals the same thing. " +
         "Pass the prompt word for word, as if the user had asked it of each. " +
-        $"Valid Pando Intellectuals: {string.Join(", ", _catalog().Keys)}. " +
+        $"Valid Pando Intellectuals: {string.Join(", ", _catalog().Ids)}. " +
         $"Group names stand for many at once (at most {AgentSession.MaxParallelCalls} answer at a time): " +
         "\"world\" is every Pando Intellectual, \"men\" and \"women\" those whose superprompt says they are male or female, and " +
         "\"canada\", \"usa\", \"europe\", \"asia\", \"africa\", \"central-america\" and \"south-america\" those whose superprompt puts them in a time zone there, and " +
@@ -49,7 +49,7 @@ public sealed class CallTool : ToolBase
     {
         get
         {
-            var key = string.Join('|', _catalog().Keys);
+            var key = string.Join('|', _catalog().Ids);
             if (_schemaFor != key)
             {
                 _schema = BuildInputSchema();
@@ -67,7 +67,7 @@ public sealed class CallTool : ToolBase
             personas = new
             {
                 type = "array",
-                items = new { type = "string", @enum = _catalog().Keys.Concat(PersonaGroups.Names).ToArray() },
+                items = new { type = "string", @enum = _catalog().Ids.Concat(PersonaGroups.Names).ToArray() },
                 description = "One Pando Intellectual or several (any of them), in the order they are to answer"
             },
             prompt = new { type = "string", description = "The prompt every one of them is asked, written as if the user had asked it" },
@@ -80,7 +80,10 @@ public sealed class CallTool : ToolBase
             depth = new { type = "integer", description = "Optional, delegate only, default 2, at most 5: the longest chain of delegations" },
             handback = new { type = "boolean", description = "Optional, delegate only: a delegating persona hands the answer it gets back as it is, instead of assessing it and answering" },
             nofiles = new { type = "boolean", description = "Optional, default false: true leaves the listing of the local files in the working folder out of each one's system prompt" },
-            blind = new { type = "boolean", description = "Optional, default false: true is nohistory, nomemory and nofiles together; use it for a poll where nobody should know what the others or earlier rounds said" }
+            blind = new { type = "boolean", description = "Optional, default false: true is nohistory, nomemory and nofiles together; use it for a poll where nobody should know what the others or earlier rounds said" },
+            nohistory_first = new { type = "boolean", description = "Optional, default false: nohistory, but only for a Pando Intellectual that has not yet answered anything in this conversation" },
+            nomemory_first = new { type = "boolean", description = "Optional, default false: nomemory, but only for one that has not yet answered" },
+            blind_first = new { type = "boolean", description = "Optional, default false: blind, but only for one that has not yet answered" }
         },
         required = new[] { "personas", "prompt" }
     });
@@ -113,9 +116,9 @@ public sealed class CallTool : ToolBase
                 foreach (var member in group.Where(k => k != _queue.CurrentPersona && !keys.Contains(k))) keys.Add(member);
                 continue;
             }
-            var key = _catalog().Find(name)?.Key;
-            if (key is null || !_catalog().Keys.Contains(key))
-                return Task.FromResult(ToolResult.Error($"Cannot call '{name}'. Valid Pando Intellectuals: {string.Join(", ", _catalog().Keys)}."));
+            var key = _catalog().Find(name)?.Id;
+            if (key is null || !_catalog().Ids.Contains(key))
+                return Task.FromResult(ToolResult.Error($"Cannot call '{name}'. Valid Pando Intellectuals: {string.Join(", ", _catalog().Ids)}."));
             if (key == _queue.CurrentPersona)
                 return Task.FromResult(ToolResult.Error($"You already are {key}; do not call yourself."));
             if (!keys.Contains(key)) keys.Add(key);
@@ -124,6 +127,8 @@ public sealed class CallTool : ToolBase
         var parallel = parallelOk;
         bool Flag(string name) => input.TryGetProperty(name, out var f) && f.ValueKind == JsonValueKind.True;
         var isolation = new CallIsolation(Flag("nohistory") || Flag("blind"), Flag("nomemory") || Flag("blind"), Flag("nofiles") || Flag("blind"));
+        var firstOnly = new CallIsolation(Flag("nohistory_first") || Flag("blind_first"), Flag("nomemory_first") || Flag("blind_first"), Flag("blind_first"));
+        isolation = CallIsolation.Combine(isolation, firstOnly);
         if (keys.Count == 0)
             return Task.FromResult(ToolResult.Error("That group has no Pando Intellectual to call."));
         int? Int(string name) => input.TryGetProperty(name, out var n) && n.ValueKind == JsonValueKind.Number ? (int)n.GetDouble() : null;

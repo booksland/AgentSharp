@@ -40,7 +40,7 @@ public sealed class ReferTool : ToolBase
         "\"deferral\" (another Pando Intellectual is better placed and you name them), \"redirect\" (it was put to the wrong one and you name the right one), " +
         "\"pass\" (you sit this one out; name no one) or \"recusal\" (you should not answer it; name no one), and a short reason. " +
         "Use it only when the prompt really is not yours, not to avoid an answer you can give. " +
-        $"Valid Pando Intellectuals: {string.Join(", ", _catalog().Keys)}.";
+        $"Valid Pando Intellectuals: {string.Join(", ", _catalog().Ids)}.";
     public override ToolRiskLevel RiskLevel => ToolRiskLevel.ReadOnly;
 
     protected override JsonElement BuildInputSchema() => SchemaFrom(new
@@ -64,9 +64,9 @@ public sealed class ReferTool : ToolBase
         string? to = null;
         if (GetOptionalString(input, "persona") is { Length: > 0 } name)
         {
-            var key = _catalog().Find(name)?.Key;
-            if (key is null || !_catalog().Keys.Contains(key))
-                return ToolResult.Error($"Cannot refer to '{name}'. Valid Pando Intellectuals: {string.Join(", ", _catalog().Keys)}.");
+            var key = _catalog().Find(name)?.Id;
+            if (key is null || !_catalog().Ids.Contains(key))
+                return ToolResult.Error($"Cannot refer to '{name}'. Valid Pando Intellectuals: {string.Join(", ", _catalog().Ids)}.");
             if (key == _self)
                 return ToolResult.Error("You cannot refer the prompt to yourself.");
             if (kind is "deferral" or "redirect") to = key;

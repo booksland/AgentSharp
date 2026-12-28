@@ -68,7 +68,7 @@ public class CreateDigitalToolTests : IDisposable
         var result = await Tool().ExecuteAsync(Input(Valid()));
 
         Assert.True(_published.Find("tess")!.IsHandoffTarget);
-        Assert.Contains("tess", _published.HandoffKeys);
+        Assert.Contains("tess", _published.HandoffIds);
         Assert.Contains("handoff: true", File.ReadAllText(Path.Combine(_user, "tess.md")));
         Assert.Contains("handoff target", result.Output);
     }
@@ -82,7 +82,7 @@ public class CreateDigitalToolTests : IDisposable
         }));
 
         Assert.False(_published.Find("tess")!.IsHandoffTarget);
-        Assert.DoesNotContain("tess", _published.HandoffKeys);
+        Assert.DoesNotContain("tess", _published.HandoffIds);
         Assert.Contains("handoff: false", File.ReadAllText(Path.Combine(_user, "tess.md")));
         Assert.Contains("not a handoff target", result.Output);
     }

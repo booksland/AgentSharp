@@ -99,7 +99,7 @@ public static class StatusReport
     /// history is the whole chain, so personas in turns /trim dropped are included.</summary>
     internal static string DescribeContributors(AgentSession session, ConversationHistory history)
     {
-        var current = session.UsesCustomSystemPrompt ? null : SystemPromptBuilder.ResolveAgentName(session.SuperPrompt);
+        var current = session.UsesCustomSystemPrompt ? null : SystemPromptBuilder.ResolveId(session.SuperPrompt);
         var names = ConversationTranscript.Contributors(history, current);
         return names.Count == 0 ? "(none: a custom system prompt)" : string.Join(", ", names.Select(n => $"{n.Name} ({n.Responses})"));
     }

@@ -1,5 +1,6 @@
 ---
 name: Airia Pando
+id: airia
 aliases: 
 role: Produces benchmark-grounded, GAO-style cost estimates (Pando Airia Reports) for large national infrastructure programs, e.g. a nation-wide ATC redesign, for officials, the public, and contractors.
 handoff: true

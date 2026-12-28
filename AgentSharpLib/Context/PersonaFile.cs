@@ -7,6 +7,7 @@ namespace AgentSharpLib.Context;
 /// <code>
 /// ---
 /// name: Andy Pando
+/// id: andy
 /// aliases: a, andrew
 /// role: go-to-market (GTM) expert advisor
 /// handoff: true
@@ -14,7 +15,7 @@ namespace AgentSharpLib.Context;
 /// ---
 /// You are Andy Pando, ...
 /// </code>
-/// The key is the file name without its extension. <c>name</c> is required; <c>role</c> defaults to the name,
+/// The key is the file name without its extension. <c>name</c> is required; <c>id</c> (see <see cref="Persona.Id"/>) defaults to the key; <c>role</c> defaults to the name,
 /// <c>handoff</c> to false and <c>aliases</c> to none. <c>order</c> is optional (see <see cref="OrderUnset"/>).
 /// <c>tools</c> (an allow-list) and <c>deny</c> (a deny-list), both comma separated tool names, narrow which tools the
 /// persona may use (see <see cref="ToolPolicy"/>); a <c>tools:</c> line with no names means no tools but <c>handoff</c>.
@@ -75,7 +76,7 @@ public static partial class PersonaFile
         if (!TrySplit(text, out var header, out var body, out error))
             return false;
 
-        string? name = null, role = null;
+        string? name = null, role = null, id = null;
         var aliases = new List<string>();
         var handoff = false;
         var order = OrderUnset;
@@ -92,6 +93,11 @@ public static partial class PersonaFile
             {
                 case "name": name = value; break;
                 case "role": role = value; break;
+                case "id":
+                    if (value.Length == 0) break;
+                    id = value.ToLowerInvariant();
+                    if (!IsValidName(id)) { error = $"id '{value}' is not a valid id."; return false; }
+                    break;
                 case "aliases":
                     foreach (var a in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                     {
@@ -119,7 +125,7 @@ public static partial class PersonaFile
         if (string.IsNullOrWhiteSpace(body)) { error = "the file has no prompt after the header."; return false; }
 
         persona = new Persona(key, aliases, name, body, string.IsNullOrWhiteSpace(role) ? name : role,
-            handoff, order, source, path, allow is null && deny.Count == 0 ? null : new ToolPolicy(allow, deny));
+            handoff, order, source, path, allow is null && deny.Count == 0 ? null : new ToolPolicy(allow, deny)) { Id = id ?? key };
         return true;
     }
 

@@ -71,6 +71,7 @@ public sealed class ReferralGraph
     /// <summary>The graph of the <c>Call:</c>, <c>Referral:</c> and <c>Handoff:</c> records in <paramref name="records"/>, or null if there was no call or sub-agent.</summary>
     public static ReferralGraph? Build(IEnumerable<string> records)
     {
+        records = records.Select(Context.PersonaIds.Display).ToList();   // boxes are labelled with display names
         var order = new List<string>();
         var column = new Dictionary<string, int>(StringComparer.Ordinal);
         var counts = new Dictionary<(string From, string To, string Kind), int>();

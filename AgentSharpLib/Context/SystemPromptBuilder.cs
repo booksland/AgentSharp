@@ -17,7 +17,7 @@ public class SystemPromptBuilder
     private readonly ProjectContext _project;
     private readonly MemoryManager? _memory;
     private readonly string _basePrompt;
-    private readonly string _personaKey;
+    private readonly string _personaId;
     private readonly bool _includePersonaMemory;
     private readonly bool _offerHandoff;
     private readonly string? _handoffContext;
@@ -53,7 +53,7 @@ public class SystemPromptBuilder
         _memory = memory;
         var persona = Resolve(superPrompt);
         _basePrompt = persona.Prompt;
-        _personaKey = persona.Key;
+        _personaId = persona.Id;
         _offerHandoff = offerHandoff;
         _handoffContext = handoffContext;
     }
@@ -83,16 +83,10 @@ public class SystemPromptBuilder
     public static string ResolveAgentName(string? superPrompt) => Resolve(superPrompt).Name;
 
     /// <summary>
-    /// Resolves a --Superprompt name or alias to its canonical name (one of
-    /// <see cref="AvailableSuperPrompts"/>), so two spellings of the same persona compare equal.
-    /// Same defaulting and validation as <see cref="ResolveSuperPrompt"/>.
+    /// Resolves an id, nickname or alias to the persona's <see cref="Persona.Id"/> (one of <see cref="PersonaCatalog.Ids"/>), so two
+    /// spellings of the same persona compare equal. Same defaulting and validation as <see cref="ResolveSuperPrompt"/>.
     /// </summary>
-    public static string ResolveKey(string? superPrompt) => Resolve(superPrompt).Key;
-
-    /// <summary>The key ("ray") of the persona with this full name ("Ray Pando"), or null if none has it.</summary>
-    public static string? KeyForName(string? name) =>
-        Catalog.Personas.Concat(Catalog.Retired).Where(p => string.Equals(p.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase))
-               .Select(p => p.Key).FirstOrDefault();
+    public static string ResolveId(string? superPrompt) => Resolve(superPrompt).Id;
 
     private static Persona Resolve(string? superPrompt)
     {
@@ -114,7 +108,7 @@ public class SystemPromptBuilder
     /// <c>handoff: true</c>. A subset of <see cref="AvailableSuperPrompts"/>; the rest can still be selected
     /// with --Superprompt or /clear, just not handed to mid-conversation.
     /// </summary>
-    public static IReadOnlyList<string> HandoffPersonas => Catalog.HandoffKeys;
+    public static IReadOnlyList<string> HandoffPersonas => Catalog.HandoffIds;
 
     /// <summary>The value of the <c>handoff</c> tool's <c>persona</c> argument that returns the
     /// conversation to the persona that handed it over, rather than naming a persona.</summary>
@@ -136,8 +130,8 @@ public class SystemPromptBuilder
                       "and do not bounce between Pando Intellectuals: a Pando Intellectual that takes over for a task keeps it until the " +
                       "task is done.");
         sb.AppendLine("Pando Intellectuals you can hand off to:");
-        foreach (var p in Catalog.Personas.Where(p => p.Key != _personaKey && p.IsHandoffTarget))
-            sb.AppendLine($"- {p.Key}: {p.Role}");
+        foreach (var p in Catalog.Personas.Where(p => p.Id != _personaId && p.IsHandoffTarget))
+            sb.AppendLine($"- {p.Id}: {p.Role}");
         if (_returnTo is not null)
             sb.AppendLine($"- {ReturnTarget}: hand the conversation back to {_returnTo}, who handed it to you; " +
                           "use it when the task that needed you is done, you cannot help, or the user asks to go back");
@@ -150,6 +144,13 @@ public class SystemPromptBuilder
 
         // Base instructions
         sb.AppendLine(_basePrompt);
+
+        var self = Resolve(_personaId);
+        sb.AppendLine("\n# Your identifiers");
+        sb.AppendLine($"- id: {self.Id} (permanent and unique; how the application identifies you)");
+        sb.AppendLine($"- Display name: {self.Name}");
+        sb.AppendLine($"- Nickname: {self.Key}");
+        sb.AppendLine($"- Aliases: {(self.Aliases.Count == 0 ? "(none)" : string.Join(", ", self.Aliases))}");
 
         // Project context
         sb.AppendLine("\n# Environment");
@@ -192,7 +193,7 @@ public class SystemPromptBuilder
         {
             // Shown even without a handoff note (a loaded conversation has the stack but not the note).
             // By nickname, the spelling the handoff tool takes (people see full names; the model sees these).
-            var chain = string.Join(" > ", _handoffStack) + $" > {_personaKey} (you)";
+            var chain = string.Join(" > ", _handoffStack) + $" > {_personaId} (you)";
             sb.AppendLine("\n# PI stack");
             sb.AppendLine($"This conversation has passed between Pando Intellectuals. PI stack, oldest first: {chain}. " +
                           "Earlier assistant turns in the history may have been written by any of the others; " +
@@ -203,12 +204,12 @@ public class SystemPromptBuilder
 
         // Stated here, for every superprompt, because a line in a long one (or a user's own file) is easily missed.
         sb.AppendLine("\n# Who you are");
-        sb.AppendLine($"When asked who you are, answer in your own voice and always say that you are {ResolveAgentName(_personaKey)}, " +
+        sb.AppendLine($"When asked who you are, answer in your own voice and always say that you are {ResolveAgentName(_personaId)}, " +
                       "a Pando Intellectual. Use the words \"Pando Intellectual\" in the answer.");
 
         // Persistent memory (written via the "remember" tool, read back here)
         var shared = _memory?.GetForSystemPrompt();
-        var own = _includePersonaMemory ? _memory?.ForPersona(_personaKey).GetForSystemPrompt() : null;
+        var own = _includePersonaMemory ? _memory?.ForPersona(_personaId).GetForSystemPrompt() : null;
         if (shared is not null || own is not null)
         {
             sb.AppendLine("\n# Memory");
@@ -220,7 +221,7 @@ public class SystemPromptBuilder
             }
             if (own is not null)
             {
-                sb.AppendLine($"## Yours alone ({_personaKey})");
+                sb.AppendLine($"## Yours alone ({_personaId})");
                 sb.AppendLine(own);
             }
         }

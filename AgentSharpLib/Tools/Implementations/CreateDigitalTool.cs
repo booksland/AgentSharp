@@ -107,6 +107,7 @@ public class CreateDigitalTool : ToolBase
         var header = new StringBuilder()
             .Append("---\n")
             .Append("name: ").Append(name).Append('\n')
+            .Append("id: ").Append(nickname).Append('\n')
             .Append("aliases: ").Append(string.Join(", ", aliases)).Append('\n')
             .Append("role: ").Append(role).Append('\n')
             .Append("handoff: ").Append(handoff ? "true" : "false").Append('\n');

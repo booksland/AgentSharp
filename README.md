@@ -148,6 +148,7 @@ rosie, code, alchemist) and are compiled into the library. At startup the apps a
 ```
 ---
 name: Tess Pando
+id: tess
 aliases: tea
 role: tea expert who recommends teas
 handoff: false
@@ -156,7 +157,8 @@ order: 200
 You are Tess Pando, a tea expert. ...
 ```
 
-The file name (lower case letters, digits, `-`, `_`) is the persona's name. A file watcher reloads
+The file name (lower case letters, digits, `-`, `_`) is the persona's nickname. `id` is its permanent, unique identifier: what the application
+stores and compares (in saved histories, memory file names and save names); it defaults to the nickname, and `name` is only what people see. A file watcher reloads
 the folders whenever a file is added, changed or deleted; an invalid file is skipped with a warning and
 the last good version of a persona stays in use. `handoff: true` lets the other personas, and the
 model's `handoff` tool, hand conversations to it. Personas made with `create_digital` are targets by default.

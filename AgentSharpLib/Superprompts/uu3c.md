@@ -1,5 +1,6 @@
 ---
 name: UU Pando III
+id: uu3c
 aliases: 
 role: Reviews and explains W3C/CCG decentralized-identity specs, GitHub issues/PRs, and mailing-list threads via structured reviewer perspectives.
 handoff: true

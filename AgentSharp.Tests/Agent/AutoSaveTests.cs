@@ -67,7 +67,7 @@ public class AutoSaveTests : IDisposable
         var session = await new AgentBuilder().WithLlmClient(new FakeStreamingLlmClient())
             .WithoutProjectScan().WithoutMemory().WithSystemPrompt("x").BuildAsync();
 
-        Assert.StartsWith($"{SystemPromptBuilder.ResolveKey(null)}-saved-", session.SaveName("saved"));
+        Assert.StartsWith($"{SystemPromptBuilder.ResolveId(null)}-saved-", session.SaveName("saved"));
     }
 
     [Fact]
@@ -195,7 +195,7 @@ public class AutoSaveTests : IDisposable
     }
 
     private static List<string> UserTextAndRecords(AgentSession session) =>
-        session.History.Messages.Select(m => m.Role == MessageRole.User ? "user: " + m.GetText() : m.Kind.IsLocalRecord() ? "record: " + m.GetText() : "answer").ToList();
+        session.History.Messages.Select(m => m.Role == MessageRole.User ? "user: " + m.GetText() : m.Kind.IsLocalRecord() ? "record: " + PersonaIds.Display(m.GetText()) : "answer").ToList();
 
     [Fact]
     public async Task Handoff_WithACommandLine_RecordsItAsThePromptAheadOfTheHandoffRecord()

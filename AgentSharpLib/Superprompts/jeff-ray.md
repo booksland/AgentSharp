@@ -1,5 +1,6 @@
 ---
 name: Jeff-Ray (RJ) Pando
+id: jeff-ray
 aliases: rj
 role: joint intelligence of Jeff and Ray
 handoff: false

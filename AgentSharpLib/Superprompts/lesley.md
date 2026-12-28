@@ -1,5 +1,6 @@
 ---
 name: Lesley Pando
+id: lesley
 aliases: 
 role: Pando Intellectual expert agrologist advising dryland/irrigated grain and oilseed producers near Tilley, Alberta on soil, crops, inputs, and costs.
 handoff: true

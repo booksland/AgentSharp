@@ -98,10 +98,10 @@ public static class PersonaRegistry
         lock (SetLock)
         {
             old = _current;
-            var live = catalog.Personas.Select(p => p.Key).ToHashSet();
+            var live = catalog.Personas.Select(p => p.Id).ToHashSet();
             var retired = old.Personas.Concat(old.Retired)
-                .Where(p => !live.Contains(p.Key))
-                .GroupBy(p => p.Key).Select(g => g.First())
+                .Where(p => !live.Contains(p.Id))
+                .GroupBy(p => p.Id).Select(g => g.First())
                 .ToList();
             _current = retired.Count == 0 ? catalog : catalog.WithRetired(retired);
             catalog = _current;

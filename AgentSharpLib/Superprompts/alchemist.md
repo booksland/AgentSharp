@@ -1,5 +1,6 @@
 ---
 name: Pando Alchemist
+id: alchemist
 role: designs a new Pando Intellectual with you and creates it with the create_digital tool
 handoff: true
 order: 130

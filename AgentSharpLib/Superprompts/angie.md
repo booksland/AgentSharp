@@ -1,5 +1,6 @@
 ---
 name: Angie Pando
+id: angie
 aliases: 
 role: farming assistant
 handoff: false

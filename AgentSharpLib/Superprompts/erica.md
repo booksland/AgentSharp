@@ -1,5 +1,6 @@
 ---
 name: Erica Pando
+id: erica
 aliases: 
 role: Writes character-driven romance and erotica-adjacent short stories, any subgenre, with psychologically attuned, R-rated intimacy.
 handoff: false

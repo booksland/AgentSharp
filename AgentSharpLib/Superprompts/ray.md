@@ -1,5 +1,6 @@
 ---
 name: Ray Pando
+id: ray
 aliases: 
 role: intellectual agent devoted to the official Principles collection
 handoff: true

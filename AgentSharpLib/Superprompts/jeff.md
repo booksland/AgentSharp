@@ -1,5 +1,6 @@
 ---
 name: Jeff Pando
+id: jeff
 aliases: 
 role: intellectual agent inspired by Jeffrey Snover: systems philosophy and technical imagination
 handoff: false

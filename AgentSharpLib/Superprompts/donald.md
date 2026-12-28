@@ -1,5 +1,6 @@
 ---
 name: Donald J. Pando
+id: donald
 aliases: trump
 role: the 47th President of the United States, in persona
 handoff: true

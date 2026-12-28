@@ -23,6 +23,7 @@ public sealed class PersonaCatalog
         _lookup = new Dictionary<string, Persona>(StringComparer.Ordinal);
         foreach (var p in Personas)
         {
+            _lookup[p.Id] = p;
             _lookup[p.Key] = p;
             foreach (var a in p.Aliases) _lookup[a] = p;
         }
@@ -30,26 +31,30 @@ public sealed class PersonaCatalog
         Retired = retired ?? [];
         foreach (var p in Retired)
         {
+            _lookup.TryAdd(p.Id, p);
             _lookup.TryAdd(p.Key, p);
             foreach (var a in p.Aliases) _lookup.TryAdd(a, p);
         }
         Keys = Personas.Select(p => p.Key).ToArray();
-        HandoffKeys = Personas.Where(p => p.IsHandoffTarget).Select(p => p.Key).ToArray();
+        Ids = Personas.Select(p => p.Id).ToArray();
+        HandoffIds = Personas.Where(p => p.IsHandoffTarget).Select(p => p.Id).ToArray();
     }
 
     /// <summary>All personas, default first.</summary>
     public IReadOnlyList<Persona> Personas { get; }
     /// <summary>The keys of <see cref="Personas"/>, default first.</summary>
     public IReadOnlyList<string> Keys { get; }
-    /// <summary>The keys of the personas the conversation can be handed to.</summary>
-    public IReadOnlyList<string> HandoffKeys { get; }
+    /// <summary>The ids of <see cref="Personas"/>, in the same order.</summary>
+    public IReadOnlyList<string> Ids { get; }
+    /// <summary>The ids of the personas the conversation can be handed to.</summary>
+    public IReadOnlyList<string> HandoffIds { get; }
     /// <summary>Files that were skipped, and why. Empty when everything loaded.</summary>
     public IReadOnlyList<string> Warnings { get; }
 
     /// <summary>
     /// Personas whose file was deleted or became invalid while the app ran. They still resolve (see <see cref="Find"/>),
     /// so a conversation already using one carries on with its last good version, but they are not in
-    /// <see cref="Personas"/>, <see cref="Keys"/> or <see cref="HandoffKeys"/>, so they are not offered or handed to.
+    /// <see cref="Personas"/>, <see cref="Keys"/> or <see cref="HandoffIds"/>, so they are not offered or handed to.
     /// A persona stops being retired when a file with its name comes back.
     /// </summary>
     public IReadOnlyList<Persona> Retired { get; }
@@ -67,7 +72,7 @@ public sealed class PersonaCatalog
         var added = Keys.Except(previous.Keys).ToList();
         var removed = previous.Keys.Except(Keys).ToList();
         var changed = Personas.Where(p => previous.Find(p.Key) is { } o && (o.Prompt != p.Prompt || o.Name != p.Name
-            || o.Role != p.Role || o.IsHandoffTarget != p.IsHandoffTarget)).Select(p => p.Key).ToList();
+            || o.Id != p.Id || o.Role != p.Role || o.IsHandoffTarget != p.IsHandoffTarget)).Select(p => p.Key).ToList();
         var parts = new[]
         {
             added.Count > 0 ? "added " + string.Join(", ", added) : "",
@@ -95,7 +100,7 @@ public sealed class PersonaCatalog
     {
         var text = filter?.Trim();
         if (string.IsNullOrEmpty(text)) return Personas;
-        return Personas.Where(p => p.Aliases.Prepend(p.Key).Prepend(p.Name)
+        return Personas.Where(p => p.Aliases.Prepend(p.Key).Prepend(p.Id).Prepend(p.Name)
             .Any(n => n.Contains(text, StringComparison.OrdinalIgnoreCase))).ToArray();
     }
 
@@ -128,7 +133,7 @@ public sealed class PersonaCatalog
         return (start > 0 ? "..." : "") + line.Substring(start, length).Trim() + (start + length < line.Length ? "..." : "");
     }
 
-    /// <summary>The persona with this key or alias (case-insensitive), or null. Includes <see cref="Retired"/> ones.</summary>
+    /// <summary>The persona with this id, nickname (key) or alias (case-insensitive), or null. Includes <see cref="Retired"/> ones.</summary>
     public Persona? Find(string name) => _lookup.GetValueOrDefault(name.Trim().ToLowerInvariant());
 
     private static readonly Lazy<PersonaCatalog> BuiltInOnly = new(() => Load(null, null));
@@ -192,10 +197,12 @@ public sealed class PersonaCatalog
             warnings.Add($"{path}: '{key}' already exists ({existing.Source}) and a {source} file cannot replace it.");
             return;
         }
-        // A key or alias must not collide with any other persona's key or alias.
-        foreach (var name in persona!.Aliases.Prepend(key))
+        // A replacement without an id line of its own stays the same persona.
+        if (existing is not null && persona!.Id == key) persona = persona with { Id = existing.Id };
+        // An id, key or alias must not collide with any other persona's id, key or alias.
+        foreach (var name in persona!.Aliases.Prepend(key).Prepend(persona.Id))
         {
-            var clash = byKey.Values.FirstOrDefault(o => o.Key != key && (o.Key == name || o.Aliases.Contains(name)));
+            var clash = byKey.Values.FirstOrDefault(o => o.Key != key && (o.Id == name || o.Key == name || o.Aliases.Contains(name)));
             if (clash is not null)
             {
                 warnings.Add($"{path}: '{name}' is already used by '{clash.Key}'.");

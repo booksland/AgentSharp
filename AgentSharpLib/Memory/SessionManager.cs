@@ -534,7 +534,7 @@ public class SessionManager
                 for (var i = data.Messages.Count - 1; i >= 0; i--)
                 {
                     var message = data.Messages[i];
-                    var body = MessageText(message);
+                    var body = message.Kind == "hnd" ? AgentSharpLib.Context.PersonaIds.Display(MessageText(message)) : MessageText(message);
                     var at = wordPattern is null ? body.IndexOf(text, StringComparison.OrdinalIgnoreCase) : wordPattern.Match(body) is { Success: true } m ? m.Index : -1;
                     if (at < 0) continue;
                     if (message.Timestamp is { } stamp && !seenMessages.Add((stamp, message.Role, body))) continue;
@@ -558,7 +558,7 @@ public class SessionManager
     }
 
     private static readonly System.Text.RegularExpressions.Regex HandoffRecord =
-        new(@"^(?:Handoff|Return): (?<from>.+?) -> (?<to>.+?)(?: \(|\. (?:PI|Handoff) stack|$)", System.Text.RegularExpressions.RegexOptions.Singleline);
+        new(@"^(?:Handoff|Return): (?<from>.+?) -> (?<to>.+?)(?: \(|\. PI stack|$)", System.Text.RegularExpressions.RegexOptions.Singleline);
 
     /// <summary>
     /// The persona that was answering at each message (the full name, "Andy Pando"), in step with <see cref="SessionData.Messages"/>.
@@ -571,19 +571,20 @@ public class SessionManager
         string? NameOf(string? key)
         {
             if (string.IsNullOrEmpty(key)) return null;
-            try { return AgentSharpLib.Context.SystemPromptBuilder.ResolveAgentName(key); }
+            try { return AgentSharpLib.Context.PersonaIds.DisplayName(AgentSharpLib.Context.SystemPromptBuilder.ResolveId(key)); }
             catch (ArgumentException) { return null; }
         }
 
         var records = data.Messages.Select(m => m.Kind == "hnd" ? HandoffRecord.Match(MessageText(m)) : null).ToList();
-        var current = records.FirstOrDefault(r => r is { Success: true })?.Groups["from"].Value
+        string? Shown(string? side) => side is null ? null : AgentSharpLib.Context.PersonaIds.Display(side);
+        var current = Shown(records.FirstOrDefault(r => r is { Success: true })?.Groups["from"].Value)
                       ?? NameOf(data.HandoffPersona)
                       ?? NameOf(sessionId.Split('-')[0])
                       ?? "assistant";
         var names = new string[data.Messages.Count];
         for (var i = 0; i < names.Length; i++)
         {
-            if (records[i] is { Success: true } record) current = record.Groups["to"].Value;
+            if (records[i] is { Success: true } record) current = Shown(record.Groups["to"].Value)!;
             names[i] = current;
         }
         return names;

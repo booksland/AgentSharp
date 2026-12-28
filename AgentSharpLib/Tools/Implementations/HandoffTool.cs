@@ -92,8 +92,8 @@ public sealed class HandoffTool : ToolBase
         "request better than you; otherwise just answer. " +
         "Do not hand off work your own instructions define as your job unless the user asks for it: instructions " +
         "being written in Consort Markdown is no reason to pass them to a Pando Intellectual who knows that language. " +
-        $"The Pando Intellectual argument is one of {string.Join(", ", _catalog().HandoffKeys)}, or \"{SystemPromptBuilder.ReturnTarget}\" " +
-        "(who they are: " + string.Join("; ", _catalog().Personas.Where(p => p.IsHandoffTarget).Select(p => $"{p.Key}: {p.Role}")) + "). " +
+        $"The Pando Intellectual argument is one of {string.Join(", ", _catalog().HandoffIds)}, or \"{SystemPromptBuilder.ReturnTarget}\" " +
+        "(who they are: " + string.Join("; ", _catalog().Personas.Where(p => p.IsHandoffTarget).Select(p => $"{p.Id}: {p.Role}")) + "). " +
         "(only after the conversation was handed to you) to give it back when your part is done or you cannot help.";
     public override ToolRiskLevel RiskLevel => ToolRiskLevel.ReadOnly;
 
@@ -106,7 +106,7 @@ public sealed class HandoffTool : ToolBase
     {
         get
         {
-            var key = string.Join('|', _catalog().HandoffKeys);
+            var key = string.Join('|', _catalog().HandoffIds);
             if (_schemaFor != key)
             {
                 _schema = BuildInputSchema();
@@ -124,7 +124,7 @@ public sealed class HandoffTool : ToolBase
             persona = new
             {
                 type = "string",
-                @enum = _catalog().HandoffKeys.Append(SystemPromptBuilder.ReturnTarget).ToArray(),
+                @enum = _catalog().HandoffIds.Append(SystemPromptBuilder.ReturnTarget).ToArray(),
                 description = "The Pando Intellectual to hand the conversation to, or \"return\" to give it back to the Pando Intellectual that handed it to you"
             },
             prompt = new { type = "string", description = "Optional. A prompt, written as if the user had asked it, that the new Pando Intellectual answers immediately as its first turn: what the user needs and any context it must have. When the user wrote \"handoff <persona> <text>\", this is <text> word for word. Omit it to leave the new Pando Intellectual waiting for the user" }
@@ -159,14 +159,14 @@ public sealed class HandoffTool : ToolBase
         string key;
         try
         {
-            key = _catalog().Find(persona)?.Key ?? throw new ArgumentException(persona);
+            key = _catalog().Find(persona)?.Id ?? throw new ArgumentException(persona);
         }
         catch (ArgumentException)
         {
             return Task.FromResult(ToolResult.Error(Unavailable(persona)));
         }
 
-        if (!_catalog().HandoffKeys.Contains(key))
+        if (!_catalog().HandoffIds.Contains(key))
             return Task.FromResult(ToolResult.Error(Unavailable(persona)));
         if (key == _queue.CurrentPersona)
             return Task.FromResult(ToolResult.Error($"You already are {key}. Pick a different Pando Intellectual, or just answer."));
@@ -180,5 +180,5 @@ public sealed class HandoffTool : ToolBase
     }
 
     private string Unavailable(string persona) =>
-        $"Cannot hand off to '{persona}'. Valid Pando Intellectuals: {string.Join(", ", _catalog().HandoffKeys)}.";
+        $"Cannot hand off to '{persona}'. Valid Pando Intellectuals: {string.Join(", ", _catalog().HandoffIds)}.";
 }

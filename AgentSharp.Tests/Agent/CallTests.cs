@@ -133,7 +133,7 @@ public class CallTests
         var prompts = session.History.Messages.Where(m => m.Kind == PromptKind.Ini).Select(m => m.GetText()).ToList();
         Assert.Equal(["What is 2+2?", "What is 2+2?"], prompts);
         Assert.Equal(6, session.History.Messages.Count(m => m.Kind == PromptKind.Hnd)); // the command, then out and back, twice, then "Call complete:"
-        var texts = session.History.Messages.Select(m => m.GetText()).ToList();
+        var texts = session.History.Messages.Select(m => PersonaIds.Display(m.GetText())).ToList();
         Assert.True(texts.IndexOf("Ray says four.") < texts.IndexOf("Donald says four too."));
         Assert.Single(llm.From("Ray"));
         Assert.Single(llm.From("Donald"));
@@ -469,26 +469,12 @@ public class CallTests
         await session.CallWithToolAsync(request!.Personas, request.Prompt, parallel: request.Parallel, isolation: request.Isolation, referral: request.Referral,
             ordered: request.Ordered, typedCommand: typed);
 
-        var records = session.History.Messages.Where(m => m.Kind == PromptKind.Hnd).Select(m => m.GetText()).ToList();
+        var records = session.History.Messages.Where(m => m.Kind == PromptKind.Hnd).Select(m => PersonaIds.Display(m.GetText())).ToList();
         Assert.Equal("Call complete: " + typed, records[^1]);
         Assert.StartsWith("Return:", records[^2]);                                  // after the last Return, not before
         Assert.Contains("info:Call complete: " + typed, log);                       // and on the screen
         Assert.Equal(1, records.Count(r => r.StartsWith("Call complete:")));
         Assert.Equal("1 call, 2 conversations", AgentSharpLib.Transcripts.ConversationTranscript.DescribeCalls(session.History).Split(", delegated")[0]);   // not counted as a second call
-    }
-
-    [Fact]
-    public void RecordsSavedBeforeThePIStackRename_AreStillRead()
-    {
-        var history = new ConversationHistory();
-        history.AddUserMessage("hi");
-        history.AddHandoffRecord("Handoff: Andy Pando -> Ray Pando (needs the principles). Handoff stack: andy > ray (current)");   // the old wording
-        history.AddAssistantMessage([new AgentSharpLib.Llm.TextBlock { Text = "ok" }]);
-
-        var contributors = AgentSharpLib.Transcripts.ConversationTranscript.Contributors(history, "ray");
-
-        Assert.Contains(contributors, c => c.Name == "Ray Pando");
-        Assert.Contains(contributors, c => c.Name == "Andy Pando");
     }
 
     [Fact]
@@ -583,13 +569,50 @@ public class CallTests
             Assert.Contains("What is 2+2?", AllText(request));
         }
         // The main history has the whole call after the command, and the record says how it was made.
-        var texts = session.History.Messages.Select(m => m.GetText()).ToList();
+        var texts = session.History.Messages.Select(m => PersonaIds.Display(m.GetText())).ToList();
         Assert.Contains(texts, t => t.StartsWith("Call:") && t.Contains("no history") && !t.Contains("no memory"));
         Assert.Contains("/call --nohistory ray donald What is 2+2?", texts);
         Assert.Contains("Ray says four.", texts);
         Assert.Contains("Donald says four too.", texts);
         var questions = AgentSharpLib.Transcripts.ConversationTranscript.BuildQaPairs(session.History, currentPersona: "andy").Select(q => q.Question).ToList();
         Assert.Contains("ray> What is 2+2?", questions);
+    }
+
+    [Fact]
+    public async Task NoHistoryFirst_KeepsAPersonaFromTheHistory_OnlyUntilItHasAnswered()
+    {
+        var llm = new ByPersonaLlm(Answers);
+        var session = await Isolated(llm).WithSuperPrompt("andy").BuildAsync();
+        await session.SendAsync("an earlier question, SECRET-EARLIER");
+        var isolation = new CallIsolation(NoHistory: true, NoHistoryFirst: true);
+
+        await session.CallWithToolAsync(["ray"], "What is 2+2?", isolation: isolation);
+        await session.CallWithToolAsync(["ray", "donald"], "And again?", isolation: isolation);
+
+        Assert.DoesNotContain("SECRET-EARLIER", AllText(llm.From("Ray")[0]));
+        Assert.Contains("SECRET-EARLIER", AllText(llm.From("Ray")[1]));          // Ray has answered before
+        Assert.DoesNotContain("SECRET-EARLIER", AllText(llm.From("Donald")[0])); // Donald has not
+        Assert.Contains("/call --nohistory-first ray What is 2+2?", session.History.Messages.Select(m => m.GetText()));
+    }
+
+    [Theory]
+    [InlineData("--nohistory-first", "--nohistory-first ")]
+    [InlineData("--nomemory-first", "--nomemory-first ")]
+    [InlineData("--blind-first", "--blind-first ")]
+    [InlineData("--blind-first --nomemory", "--blind-first --nomemory ")]
+    [InlineData("--nohistory-first --nomemory", "--nohistory-first --nomemory ")]
+    [InlineData("--blind --blind-first", "--blind ")]
+    public void TheFirstOnlyOptions_Combine_WithEveryTimeWinning(string options, string expected)
+    {
+        Assert.True(CallRequest.TryParse($"{options} ray hi", PersonaRegistry.Current, out var request));
+        Assert.Equal(expected, request!.Isolation.Options);
+    }
+
+    [Fact]
+    public void First_OnItsOwn_IsNotAnOption()
+    {
+        Assert.False(CallRequest.TryParse("--blind --first ray hi", PersonaRegistry.Current, out _, out var error));
+        Assert.Contains("Unknown option", error);
     }
 
     [Fact]
@@ -640,7 +663,7 @@ public class CallTests
     {
         var history = new ConversationHistory();
         history.AddUserMessage("/handoff donald");
-        history.AddHandoffRecord("Handoff: Ray Pando -> Donald J. Pando. PI stack: Ray > Donald (current)");
+        history.AddHandoffRecord("Handoff: @{ray} -> @{donald}. PI stack: @{ray} > @{donald} (current)");
         var path = AgentSharpLib.Transcripts.ConversationTranscript.Write(history, "prompt", Path.GetTempPath(), "cmd-" + Guid.NewGuid().ToString("N") + ".md", persona: "donald");
         var text = File.ReadAllText(path);
         File.Delete(path);
@@ -753,7 +776,7 @@ public class CallTests
         Assert.Contains("Ray Pando answered", ToolResultsOf(llm.From("Donald")[1]));
         Assert.Contains("Ray says four.", ToolResultsOf(llm.From("Donald")[1]));
         Assert.False(Offers(ray));                         // depth 2: the delegated one cannot delegate further
-        var records = session.History.Messages.Where(m => m.Kind == PromptKind.Hnd).Select(m => m.GetText()).ToList();
+        var records = session.History.Messages.Where(m => m.Kind == PromptKind.Hnd).Select(m => PersonaIds.Display(m.GetText())).ToList();
         int At(string start) => records.FindIndex(r => r.StartsWith(start));
         Assert.True(At("Handoff: Andy Pando -> Donald") < At("Referral: Donald J. Pando -> Ray Pando (redirect)"));
         Assert.True(At("Referral: Donald") < At("Handoff: Donald J. Pando -> Ray Pando"));
@@ -814,7 +837,7 @@ public class CallTests
         Assert.Equal(2, results.Count);
         Assert.Single(llm.From("Ray"));                    // one conversation, though two referred to him
         Assert.All(new[] { "Donald", "Connie" }, who => Assert.Contains("Ray says four.", ToolResultsOf(llm.From(who)[1])));
-        Assert.Single(session.History.Messages.Where(m => m.GetText().StartsWith("Handoff: ") && m.GetText().Contains("-> Ray Pando")));
+        Assert.Single(session.History.Messages.Where(m => PersonaIds.Display(m.GetText()).StartsWith("Handoff: ") && PersonaIds.Display(m.GetText()).Contains("-> Ray Pando")));
     }
 
     [Fact]
@@ -860,7 +883,7 @@ public class CallTests
         Assert.Equal(["donald", "connie", "ray"], results.Select(r => r.Persona));     // both referred; Ray was called once, after them
         Assert.Single(llm.From("Ray"));
         Assert.Contains("will put the prompt to Ray Pando", ToolResultsOf(llm.From("Donald")[1]));
-        var texts = session.History.Messages.Select(m => m.GetText()).ToList();
+        var texts = session.History.Messages.Select(m => PersonaIds.Display(m.GetText())).ToList();
         Assert.True(texts.IndexOf("Connie weighs in.") < texts.IndexOf("Ray says four."));
         Assert.Contains(texts, t => t.StartsWith("Handoff: Andy Pando -> Ray Pando") && t.Contains("referred by Donald J. Pando, Connie Pando"));
     }
@@ -895,7 +918,7 @@ public class CallTests
         var results = await session.CallAsync(["ray"], "go");
 
         Assert.Equal("I sit this out.", Assert.Single(results).Reply);
-        Assert.Contains(session.History.Messages, m => m.GetText().StartsWith("Referral: Ray Pando -> no one (pass)"));
+        Assert.Contains(session.History.Messages, m => PersonaIds.Display(m.GetText()).StartsWith("Referral: Ray Pando -> no one (pass)"));
         Assert.Single(llm.Requests.Where(r => r.SystemPrompt.Contains("You are Ray")).ToList().Take(1));
     }
 
@@ -907,7 +930,7 @@ public class CallTests
 
         await session.CallWithToolAsync(["ray"], "What is 2+2?", referral: CallReferral.Follow(3));
 
-        var texts = session.History.Messages.Select(m => m.GetText()).ToList();
+        var texts = session.History.Messages.Select(m => PersonaIds.Display(m.GetText())).ToList();
         Assert.Contains("/call --follow 3 ray What is 2+2?", texts);
         Assert.Contains(texts, t => t.StartsWith("Call:") && t.Contains("follow referrals (up to 3)"));
     }
@@ -1193,7 +1216,7 @@ public class CallTests
 
         await session.CallAsync(["ray"], "go");
 
-        var records = session.History.Messages.Select(m => m.GetText()).Where(t => t.StartsWith("Referral:")).ToList();
+        var records = session.History.Messages.Select(m => PersonaIds.Display(m.GetText())).Where(t => t.StartsWith("Referral:")).ToList();
         Assert.Single(records);
         Assert.Contains("-> Andy Pando (the caller) (redirect)", records[0]);
         Assert.DoesNotContain("no one", records[0]);
@@ -1339,7 +1362,7 @@ public class CallTests
 
         Assert.Equal("connie", session.SuperPrompt);
         Assert.Equal(2, session.History.Messages.Count(m => m.Kind == PromptKind.Ini));
-        var texts = session.History.Messages.Select(m => m.GetText()).ToList();
+        var texts = session.History.Messages.Select(m => PersonaIds.Display(m.GetText())).ToList();
         Assert.True(texts.IndexOf("Ray: fine.") < texts.IndexOf("Donald: great."));
 
         var tool = session.Tools.Get("call")!;
