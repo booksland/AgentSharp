@@ -44,7 +44,7 @@ public static class StatusReport
         [
             new("Provider", session.Llm.ProviderName),
             new("Model", session.Llm.ModelId),
-            new("Superprompt", SystemPromptBuilder.ResolveAgentName(session.SuperPrompt)),
+            new("Superprompt", SystemPromptBuilder.ResolveAgentName(session.SuperPrompt), $"(id {SystemPromptBuilder.ResolveId(session.SuperPrompt)})"),
             new("Superprompts", PersonaRegistry.Current.DescribeList(), "(/personas for roles)"),
             new("PI stack", session.DescribeHandoffStack()),
             new("Contributors", WithChain(DescribeContributors(session, session.History), whole is null ? null : DescribeContributors(session, whole.History))),
