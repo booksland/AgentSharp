@@ -61,6 +61,11 @@ public sealed class SpectreAgentOutput : IAgentOutput
 
     public void TransientError(Exception ex)
     {
+        if (AgentSharpLib.Llm.ApiErrors.Summarize(ex) is { } summary)
+        {
+            AnsiConsole.MarkupLine($"\n[red]Error:[/] {Markup.Escape(summary)}");
+            return;
+        }
         AnsiConsole.MarkupLine($"\n[red]Error:[/] [dim]{Markup.Escape(ex.GetType().FullName ?? ex.GetType().Name)}: {Markup.Escape(ex.Message)}[/]");
         if (ex.InnerException is { } innerEx)
             AnsiConsole.MarkupLine($"[dim]  Inner: {Markup.Escape(innerEx.GetType().FullName ?? innerEx.GetType().Name)}: {Markup.Escape(innerEx.Message)}[/]");

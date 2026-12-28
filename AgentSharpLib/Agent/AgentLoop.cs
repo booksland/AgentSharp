@@ -444,6 +444,7 @@ public class AgentLoop
         var fullResponseText = new StringBuilder();
         int iterations = 0;
         int consecutiveStreamErrors = 0;
+        var rateLimitWaits = 0;
         const int maxStreamRetries = 3; // Max consecutive streaming failures before giving up
 
         while (iterations++ < _maxIterations)
@@ -647,6 +648,15 @@ public class AgentLoop
                 ReportRejectedRequest(ex);
                 break;
             }
+            catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.TooManyRequests
+                                                  && contentBlocks.Count == 0 && currentText.Length == 0)
+            {
+                streamError = true;
+                llmActivity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                if (await WaitOutRateLimitAsync(ex, ++rateLimitWaits, ct))
+                    continue;
+                break;
+            }
             catch (Exception ex)
             {
                 // Transient API or streaming error — retry with exponential backoff
@@ -705,7 +715,7 @@ public class AgentLoop
 
             // Reset error counter on successful stream completion
             if (!streamError)
-                consecutiveStreamErrors = 0;
+                consecutiveStreamErrors = rateLimitWaits = 0;
 
             WarnIfContextNearlyFull(lastInputTokens, lastCacheCreationTokens, lastCacheReadTokens);
             _totalInputTokens += lastInputTokens;
@@ -800,6 +810,7 @@ public class AgentLoop
         var fullResponseText = new StringBuilder();
         int iterations = 0;
         int consecutiveErrors = 0;
+        var rateLimitWaits = 0;
         const int maxRetries = 3; // Max consecutive call failures before giving up
 
         while (iterations++ < _maxIterations)
@@ -848,6 +859,13 @@ public class AgentLoop
                 // Non-retryable auth/client errors — don't loop, just report
                 llmActivity?.SetStatus(ActivityStatusCode.Error, ex.Message);
                 ReportRejectedRequest(ex);
+                break;
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.TooManyRequests)
+            {
+                llmActivity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                if (await WaitOutRateLimitAsync(ex, ++rateLimitWaits, ct))
+                    continue;
                 break;
             }
             catch (Exception ex)
@@ -902,7 +920,7 @@ public class AgentLoop
                 continue;
             }
 
-            consecutiveErrors = 0;
+            consecutiveErrors = rateLimitWaits = 0;
 
             llmActivity?.SetTag("llm.stop_reason", response.StopReason);
             llmActivity?.SetTag("llm.usage.input_tokens", response.InputTokens);
@@ -1237,6 +1255,37 @@ public class AgentLoop
             var summary = SummarizeInput(c.Name, c.Input).ReplaceLineEndings(" ");
             return $"{c.Name} failed and has not been run again: {(summary.Length > 120 ? summary[..120] + "..." : summary)}";
         }).ToList();
+    }
+
+    /// <summary>The most times in a row one request waits for a rate limit before the turn stops.</summary>
+    internal const int MaxRateLimitWaits = 8;
+
+    /// <summary>How a rate-limit wait is slept; tests replace it.</summary>
+    internal Func<TimeSpan, CancellationToken, Task> RateLimitDelay { get; set; } = Task.Delay;
+
+    /// <summary>
+    /// A rate limit (429) is not the model's mistake and passes with time: wait as long as the provider asks (or longer each time, up
+    /// to a minute) and send the same request again, without telling the model anything. A few seconds are added at random so that
+    /// conversations of a /call do not all come back together. Returns false once <see cref="MaxRateLimitWaits"/> waits have not
+    /// been enough, having said so and recorded the provider's full error.
+    /// </summary>
+    private async Task<bool> WaitOutRateLimitAsync(HttpRequestException ex, int attempt, CancellationToken ct)
+    {
+        _sessionUsage?.Stats.RecordRetry();
+        if (attempt > MaxRateLimitWaits)
+        {
+            var headline = $"Turn stopped: still over the provider's rate limit after {MaxRateLimitWaits} waits.";
+            var advice = string.Join("\n", _unreadFailures.Append("Your work so far is kept. Wait a few minutes, then type: resume"));
+            _output.Error(headline);
+            _output.Info(advice);
+            _history.AddAssistantError($"Error: {ex.Message}\n{headline}\n{advice}");
+            return false;
+        }
+        var asked = ApiErrors.RetryAfter(ex) ?? TimeSpan.FromSeconds(Math.Min(60, 5 * Math.Pow(2, attempt - 1)));
+        var wait = asked + TimeSpan.FromSeconds(Random.Shared.NextDouble() * 5);
+        _output.Warning($"Rate limit reached (HTTP 429). Waiting {wait.TotalSeconds:0}s, then sending the request again ({attempt} of {MaxRateLimitWaits}; Ctrl+C to cancel).");
+        await RateLimitDelay(wait, ct);
+        return true;
     }
 
     /// <summary>

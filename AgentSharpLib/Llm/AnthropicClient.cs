@@ -124,10 +124,7 @@ public class AnthropicClient : ILlmClient
         if (response.IsSuccessStatusCode) return;
 
         var body = await response.Content.ReadAsStringAsync(ct);
-        throw new HttpRequestException(
-            $"Anthropic API error {(int)response.StatusCode} {response.ReasonPhrase}: {body}",
-            null,
-            response.StatusCode);
+        throw ApiErrors.From(response, $"Anthropic API error {(int)response.StatusCode} {response.ReasonPhrase}: {body}");
     }
 
     public async IAsyncEnumerable<StreamEvent> StreamAsync(

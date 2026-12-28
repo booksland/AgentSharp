@@ -188,10 +188,7 @@ public partial class OpenAiCompatibleClient : ILlmClient
         if (response.IsSuccessStatusCode) return;
 
         var body = await response.Content.ReadAsStringAsync(ct);
-        throw new HttpRequestException(
-            $"{response.RequestMessage?.RequestUri} error {(int)response.StatusCode} {response.ReasonPhrase}: {body}",
-            null,
-            response.StatusCode);
+        throw ApiErrors.From(response, $"{response.RequestMessage?.RequestUri} error {(int)response.StatusCode} {response.ReasonPhrase}: {body}");
     }
 
     public async IAsyncEnumerable<StreamEvent> StreamAsync(

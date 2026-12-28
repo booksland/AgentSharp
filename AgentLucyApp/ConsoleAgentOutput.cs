@@ -35,7 +35,7 @@ internal sealed class ConsoleAgentOutput : IAgentOutput
     public void Error(string message) => WriteLine($"{Environment.NewLine}Error: {message}", ConsoleColor.Red);
 
     public void TransientError(Exception exception) =>
-        WriteLine($"{Environment.NewLine}Error: {exception.GetType().Name}: {exception.Message}", ConsoleColor.Red);
+        WriteLine($"{Environment.NewLine}Error: {AgentSharpLib.Llm.ApiErrors.Summarize(exception) ?? $"{exception.GetType().Name}: {exception.Message}"}", ConsoleColor.Red);
 
     private ToolInputStatusLine? _toolInput;
 
