@@ -123,7 +123,7 @@ internal class Program
             AnsiConsole.MarkupLine("[bold]Pando Intellectuals[/] - AI Coding Agent CLI");
             AnsiConsole.MarkupLine("Built with patterns from Claude Code\n");
             AnsiConsole.MarkupLine("[bold]USAGE:[/]");
-            AnsiConsole.MarkupLine("  agentsharp                          Start interactive REPL");
+            AnsiConsole.MarkupLine("  agentsharp                          Start interactive");
             AnsiConsole.MarkupLine("  agentsharp \"fix the bug in main.cs\"  One-shot mode");
             AnsiConsole.MarkupLine("  agentsharp --prompt \"explain this\"   One-shot mode (explicit)\n");
             AnsiConsole.MarkupLine("[bold]OPTIONS:[/]");
